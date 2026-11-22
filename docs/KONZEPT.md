@@ -43,7 +43,7 @@ selbst-gehostetes Mail+Kalender+Kontakte-Erlebnis aus einer Hand.
 Begründung:
 - IMAP/POP3/SMTP ist in Python robust und komfortabel (`imap-tools`,
   `aiosmtplib`, Standard-`imaplib`/`email`). Dieser Protokoll-Layer ist der Kern.
-- Konsistent mit **SelfStream** (FastAPI) und **SelfArchiver**
+- Konsistent mit **SelfArchiver**
   (Single-Container, SQLite, GHCR/Unraid) — ein Ökosystem, nicht drei Stacks.
 - Eine **JSON-API bedient WebUI und APK**. Brand-Kit-Tokens (CSS) gehen direkt
   ins React-Frontend.
@@ -147,17 +147,17 @@ Machbar über Androids `VpnService`-API.
 
 ---
 
-## 6. Deployment (Unraid, wie SelfStream/SelfArchiver)
+## 6. Deployment (Unraid, wie SelfArchiver)
 
 - Single-Container, GHCR: `ghcr.io/s3lfcod3r/selfmailer`.
 - Volume `/data` → SQLite + Cache.
 - Ports: ein WebUI/API-Port (z. B. 8090).
 - Env: `SELFMAILER_SECRET` (Pflicht, Crypto-Key), `ADMIN_TOKEN` (First-Run),
   `BASE_URL` (optional).
-- Unraid-Template `unraid/selfmailer.xml` analog zur SelfStream-Vorlage.
+- Unraid-Template `unraid/selfmailer.xml` analog zur SelfArchiver-Vorlage.
 - Hinweis: wenn der **Container selbst** WireGuard nutzen soll (für interne
   Server), braucht er `--cap-add=NET_ADMIN --device=/dev/net/tun` — wie das
-  SelfStream-Template es bereits setzt. Für die reine Client-Nutzung fremder
+  SelfArchiver-Template es bereits setzt. Für die reine Client-Nutzung fremder
   Konten ist das nicht nötig.
 
 ---
