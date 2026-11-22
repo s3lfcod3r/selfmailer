@@ -1,7 +1,7 @@
 /* ============================================================
    SELF DESIGN SYSTEM — Design Tokens (Single Source of Truth)
    Framework-agnostisch. In jedes Self-Projekt kopieren oder
-   per @import einbinden. Quelle: Selfstream + SelfCoder.
+   per @import einbinden. Quelle: SelfCoder.
    ============================================================ */
 
 /* Alle Marken-Schriften LOKAL mitgeliefert (kein Google-Fonts/AdGuard-Zwang;
@@ -38,7 +38,7 @@
 :root {
   /* --- Surfaces (dark = default) ------------------------- */
   --self-bg-0: #080c11;   /* tiefste Ebene — Seite/Page (SelfCoder) */
-  --self-bg-1: #0d1117;   /* Sektionen (Selfstream)                */
+  --self-bg-1: #0d1117;   /* Sektionen */
   --self-bg-2: #161b22;   /* Cards / Panels                        */
   --self-bg-3: #1c2333;   /* Inputs / Hover / erhöhte Flächen      */
 
@@ -50,7 +50,7 @@
   --self-teal: #33a78c;        /* PRIMÄR — aus dem Self-Logo abgeleitet */
   --self-teal-bright: #43d3ad; /* Hover / Highlights                    */
   --self-teal-deep: #1f7763;   /* Tiefen / Verläufe                     */
-  --self-cyan: #00e5c8;        /* "Live"/Signal-Akzent (Selfstream)     */
+  --self-cyan: #00e5c8;        /* "Live"/Signal-Akzent                  */
   --self-unread: var(--self-teal); /* Markierung neuer/ungelesener Mails (anpassbar) */
 
   /* --- Akzente ------------------------------------------- */
@@ -89,7 +89,7 @@
 
 /* ============================================================
    LIGHT THEME — auf <html data-theme="light"> aktivieren.
-   Übernommen aus dem Selfstream-Dashboard.
+   Übernommen aus dem Self-Dashboard.
    ============================================================ */
 html[data-theme="light"] {
   --self-bg-0: #eef1f6;
