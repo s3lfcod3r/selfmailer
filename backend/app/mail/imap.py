@@ -130,6 +130,34 @@ def mailbox_generation(box: MailBox, folder: str, expected: int | None = None) -
 SEEN = r"\Seen"
 FLAGGED = r"\Flagged"
 
+# Flag-/Keyword-Namen: IMAP-Atom (optional mit fuehrendem Backslash). Keine
+# Leerzeichen, Klammern, Anfuehrungszeichen oder Steuerzeichen - sonst liesse sich
+# die STORE-Zeile aufbrechen.
+_FLAG_RE = re.compile(r"\\?[\x21\x23\x24\x26\x27\x2b-\x5b\x5e-\x7a\x7c\x7e]{1,200}")
+_STORE_CHUNK = 200
+
+
+def _store_flags(box: MailBox, uids, flag: str, value: bool) -> None:
+    """Flag setzen/entfernen per UID STORE - OHNE EXPUNGE (seit 1.99.1).
+
+    imap_tools' MailBox.flag() schickt nach jedem STORE ein EXPUNGE. Das loescht
+    ENDGUELTIG alle Mails des Ordners, die ein anderes Programm (Outlook,
+    Thunderbird, Apple Mail) nur "zum Loeschen markiert" hat - schon beim
+    Als-gelesen-Markieren in SelfMailer (Befund Code-Durchsicht 26.11.2026)."""
+    liste = [str(u).strip() for u in ([uids] if isinstance(uids, (str, int)) else uids)]
+    liste = [u for u in liste if u]
+    if not liste:
+        return
+    if not _FLAG_RE.fullmatch(flag or ""):
+        raise ValueError("Ungueltiger Flag-Name")
+    for i in range(0, len(liste), _STORE_CHUNK):
+        teil = liste[i:i + _STORE_CHUNK]
+        if not all(u.isdigit() for u in teil):
+            raise ValueError("Ungueltige UID")
+        typ, data = box.client.uid("STORE", ",".join(teil), ("+" if value else "-") + "FLAGS", f"({flag})")
+        if typ != "OK":
+            raise RuntimeError(f"STORE fehlgeschlagen: {typ} {data!r}"[:200])
+
 # Steuerzeichen (inkl. CR/LF) in Ordnernamen/Zielordnern ablehnen — die imap_tools-
 # Quoting-Funktion escaped nur \ und ", NICHT CR/LF. Ein Ordnername mit \r\n könnte
 # sonst die IMAP-Quoted-String-Syntax brechen und eine zweite Befehlszeile in die
@@ -996,8 +1024,11 @@ def list_uids(account: MailAccount, password: str, folder: str = "INBOX", *, uid
         return list(reversed([u for u in box.uids() if u]))
 
 
-def _status_of(box: MailBox, name: str, special: str) -> tuple[int, int]:
-    """(ungelesen, gesamt) eines Ordners - (0, 0), wenn STATUS scheitert.
+def _status_of(box: MailBox, name: str, special: str) -> tuple[int, int] | None:
+    """(ungelesen, gesamt) eines Ordners - None, wenn STATUS scheitert.
+
+    Seit 1.99.1 None statt (0, 0): eine Null wurde gespeichert und loeste beim
+    naechsten guten Lauf einen falschen "N neue Mails"-Push fuer alte Mails aus.
 
     KEIN teures STATUS fuer:
      - Noselect-Container (Backslash-Flag) (z. B. Gmail "[Gmail]") - nicht selektierbar.
@@ -1012,7 +1043,7 @@ def _status_of(box: MailBox, name: str, special: str) -> tuple[int, int]:
         st = box.folder.status(name, ["MESSAGES", "UNSEEN"])
         return int(st.get("UNSEEN", 0) or 0), int(st.get("MESSAGES", 0) or 0)
     except Exception:  # noqa: BLE001 - einzelner STATUS darf scheitern
-        return 0, 0
+        return None
 
 
 def _zaehl_ab(box: MailBox, aufgaben: "queue.Queue", ergebnis: dict, lock: threading.Lock) -> None:
@@ -1057,7 +1088,12 @@ def folder_counts(account: MailAccount, password: str) -> list[dict]:
     with _mailbox(account, password, op="folder_counts") as box:
         # Flags je Ordner fuer die SPECIAL-USE-Erkennung.
         flags_by_name = _liste_ordner(account, password, box)
-        names = _sortiere_ordner(flags_by_name) or ["INBOX"]
+        if not flags_by_name:
+            # Jeder Server listet mindestens INBOX - leer heisst: LIST ist gescheitert.
+            # Nicht mit einer Rumpfliste weitermachen, sonst verschwaenden alle
+            # Ordner aus dem Cache (seit 1.99.1).
+            raise RuntimeError("Ordnerliste leer (LIST fehlgeschlagen)")
+        names = _sortiere_ordner(flags_by_name)
         specials = {n: _folder_special(n, flags_by_name.get(n, ())) for n in names}
 
         aufgaben: queue.Queue = queue.Queue()
@@ -1091,16 +1127,22 @@ def folder_counts(account: MailAccount, password: str) -> list[dict]:
 
         # Was ein haengender Helfer liegen liess, holt der Aufrufer nach: ein
         # fehlender Zaehler waere ein falsches Badge, kein leeres.
+        # Gescheiterte STATUS (z. B. tote Helfer-Verbindung) einmal selbst wiederholen.
         for n in names:
-            if n not in ergebnis:
+            if ergebnis.get(n) is None:
                 ergebnis[n] = _status_of(box, n, specials[n])
 
     with lock:
         werte = dict(ergebnis)
-    return [
-        {"name": n, "unseen": werte[n][0], "total": werte[n][1], "special": specials[n]}
-        for n in names
-    ]
+    out = []
+    for n in names:
+        w = werte.get(n)
+        if w is None:
+            # Unbekannt, NICHT 0: Cache und Push behalten den alten Stand.
+            out.append({"name": n, "unseen": 0, "total": 0, "special": specials[n], "failed": True})
+        else:
+            out.append({"name": n, "unseen": w[0], "total": w[1], "special": specials[n]})
+    return out
 
 
 def inbox_unseen(account: MailAccount, password: str, folder: str = "INBOX") -> int:
@@ -1130,9 +1172,9 @@ def set_flags_many(
         for i in range(0, len(uids), 200):
             chunk = uids[i:i + 200]
             if seen is not None:
-                box.flag(chunk, SEEN, seen)
+                _store_flags(box, chunk, SEEN, seen)
             if flagged is not None:
-                box.flag(chunk, FLAGGED, flagged)
+                _store_flags(box, chunk, FLAGGED, flagged)
     return len(uids)
 
 
@@ -1194,13 +1236,51 @@ def set_keyword(
         with _mailbox(account, password, folder=folder, op="set_keyword") as box:
             if uidvalidity is not None:
                 mailbox_generation(box, folder, uidvalidity)
-            box.flag(uid, keyword, on)
+            _store_flags(box, uid, keyword, on)
         return True
     except HTTPException:
         raise
     except Exception as exc:  # noqa: BLE001 - Server ohne PERMANENTFLAGS \\* o. Ä.
         _log_imap_problem("Keyword %r setzen fehlgeschlagen (account_id=%s)", keyword, account.id, exc=exc)
         return False
+
+
+# Suchfelder, deren Wert Umlaute enthalten darf -> IMAP-Suchschluessel.
+_UTF8_SEARCH_KEYS = {"text": "TEXT", "from_": "FROM", "to": "TO", "subject": "SUBJECT"}
+
+
+def _search_uids(box: MailBox, crit: dict) -> list[str]:
+    """UID SEARCH (UND-Verknuepfung von crit), das auch Umlaute kann (seit 1.99.1).
+
+    imap_tools sucht mit CHARSET US-ASCII und wirft bei "Müller" schon beim
+    Kodieren einen UnicodeEncodeError - die Suche lieferte still nichts, und
+    Antworten mit Umlaut-Betreff fehlten in der Unterhaltung.
+
+    Nicht-ASCII-Werte gehen als IMAP-Literal ({n} + Bytes) mit CHARSET UTF-8 raus;
+    Gmail lehnt 8-Bit-Zeichen in einem normalen String ab ("Could not parse
+    command"). imaplib kann nur EIN Literal je Befehl, deshalb je Umlaut-Feld ein
+    eigenes SEARCH und Schnittmenge mit dem Rest. Reines ASCII wie bisher."""
+    ascii_teil: dict = {}
+    utf8: list[tuple[str, str]] = []
+    for key, val in crit.items():
+        if key in _UTF8_SEARCH_KEYS and isinstance(val, str) and not val.isascii():
+            utf8.append((_UTF8_SEARCH_KEYS[key], val))
+        else:
+            ascii_teil[key] = val
+    if not utf8:
+        return box.uids(AND(**crit))
+    mengen: list[set[str]] = []
+    if ascii_teil:
+        mengen.append(set(box.uids(AND(**ascii_teil))))
+    for key, val in utf8:
+        box.client.literal = val.encode("utf-8")
+        typ, data = box.client.uid("SEARCH", "CHARSET", "UTF-8", key)
+        if typ != "OK":
+            raise RuntimeError(f"SEARCH fehlgeschlagen: {typ}")
+        roh = data[0] if data and data[0] else b""
+        mengen.append(set((roh.decode() if isinstance(roh, bytes) else str(roh)).split()))
+    treffer = set.intersection(*mengen) if mengen else set()
+    return sorted((u for u in treffer if u.isdigit()), key=int)
 
 
 def _base_subject(subject: str) -> str:
@@ -1276,7 +1356,7 @@ def collect_thread(
         Erwartet, dass ``box`` bereits auf ``fol`` selektiert ist — es wird hier
         KEIN Ordnerwechsel gemacht (siehe Kommentar am Aufrufer)."""
         generations[fol] = mailbox_generation(box, fol)
-        uids = box.uids(AND(subject=base))
+        uids = _search_uids(box, {"subject": base})
         sel = uids[-per_folder:]
         if not sel:
             return
@@ -1298,7 +1378,8 @@ def collect_thread(
             break
         if target is None:
             return []
-        base = _base_subject(target.subject or "")
+        # Steuerzeichen (z. B. CR/LF aus einem Encoded-Word) nie ins IMAP-SEARCH.
+        base = " ".join(re.sub(r"[\x00-\x1f\x7f]", " ", _base_subject(target.subject or "")).split())[:200]
         if not base:
             add(folder, target)  # ohne sinnvollen Betreff nur die eine Mail
             return out
@@ -1406,7 +1487,6 @@ def search_messages(
         crit["date_lt"] = d_before   # IMAP BEFORE
     if not crit:
         return {"items": [], "folders_searched": 0, "folders_total": len(folders), "timed_out": False, "truncated": False}
-    search_q = AND(**crit)
 
     out: list[dict] = []
     started = time.monotonic()
@@ -1422,7 +1502,7 @@ def search_messages(
         try:
             with _mailbox(account, password, folder=folder, read_fallback=True, op="search_messages") as box:
                 generation = mailbox_generation(box, folder)
-                uids = box.uids(search_q)
+                uids = _search_uids(box, crit)
                 total_count += len(uids)
                 searched += 1
                 if not uids:
@@ -1808,9 +1888,9 @@ def set_flags(
         if uidvalidity is not None:
             mailbox_generation(box, folder, uidvalidity)
         if seen is not None:
-            box.flag(uid, SEEN, seen)
+            _store_flags(box, uid, SEEN, seen)
         if flagged is not None:
-            box.flag(uid, FLAGGED, flagged)
+            _store_flags(box, uid, FLAGGED, flagged)
 
 
 # ---------------------------------------------------------------- CONDSTORE --
@@ -2068,7 +2148,7 @@ def _soft_delete(box: MailBox, uids: list[str], current_folder: str) -> None:
         return
     trash = _trash_folder(box, current_folder)
     try:
-        box.flag(uids, SEEN, True)  # im Papierkorb nicht als ungelesen zählen
+        _store_flags(box, uids, SEEN, True)  # im Papierkorb nicht als ungelesen zählen
     except Exception as exc:  # noqa: BLE001 - Markieren ist Beiwerk, darf das Verschieben nicht kippen
         _log_imap_problem("SEEN-Flag vor Soft-Delete fehlgeschlagen", exc=exc)
     if trash and trash != current_folder:
@@ -2467,7 +2547,7 @@ def apply_rules(account: MailAccount, password: str, rules: list, *, min_uid: in
         for tagged, flag in ((star_uids, FLAGGED), (read_uids, SEEN)):
             if tagged:
                 try:
-                    box.flag(tagged, flag, True)
+                    _store_flags(box, tagged, flag, True)
                 except Exception as exc:  # noqa: BLE001
                     if len(errors) < 3:
                         errors.append(f"flag: {type(exc).__name__}: {exc}")

@@ -225,7 +225,8 @@ def _push_check(acc: MailAccount, counts: list[dict]) -> None:
             rows = list(s.exec(select(FolderNotify).where(FolderNotify.account_id == acc.id)).all())
             if not rows:
                 return
-            by_name = {str(c.get("name", "")): int(c.get("unseen", 0) or 0) for c in counts}
+            # Ordner mit gescheitertem STATUS zaehlen nicht (unbekannt != 0).
+            by_name = {str(c.get("name", "")): int(c.get("unseen", 0) or 0) for c in counts if not c.get("failed")}
             changed = False
             decreased = False
             for row in rows:
@@ -366,7 +367,10 @@ def _sync_account(acc: MailAccount) -> None:
         try:
             counts = imap_mod.folder_counts(acc, pw)
             with Session(engine) as s:
-                cache_mod.write_folder_counts(s, acc.id, counts)
+                gespeichert = cache_mod.write_folder_counts(s, acc.id, counts)
+            # Mit alten Werten aufgefuellte Liste (gescheiterte STATUS) weiterreichen.
+            if isinstance(gespeichert, list):
+                counts = gespeichert
         except Exception:  # noqa: BLE001
             logger.warning("Ordnerzähler-Sync fehlgeschlagen (account_id=%s)", acc.id, exc_info=True)
         finally:
