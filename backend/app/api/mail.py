@@ -1118,12 +1118,20 @@ def _spam_lernen(acc: MailAccount, user: User, session: Session, folder: str, ui
     if not mids:
         return
     pw = _account_secret(acc)
+    # Das Request-Objekt ist nach dem Commit/Request-Ende abgelaufen und darf im
+    # Thread nicht mehr benutzt werden (DetachedInstanceError, Befund 27.11.2026).
+    acc_id = acc.id
 
     def _lauf() -> None:
         try:
-            scan_mod.learn_after_move(acc, pw, mids, folder, dest)
+            with Session(engine) as s:
+                konto = s.get(MailAccount, acc_id)
+                if konto is None:
+                    return
+                s.expunge(konto)
+            scan_mod.learn_after_move(konto, pw, mids, folder, dest)
         except Exception:  # noqa: BLE001 - Lernen ist Zugabe
-            logger.info("Spam-Lernen fehlgeschlagen (account_id=%s)", acc.id, exc_info=True)
+            logger.info("Spam-Lernen fehlgeschlagen (account_id=%s)", acc_id, exc_info=True)
 
     threading.Thread(target=_lauf, name="spam-lernen", daemon=True).start()
 

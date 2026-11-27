@@ -140,6 +140,8 @@ class MailAccount(SQLModel, table=True):
     #   -1 = aus | 0 = sofort | N>0 = nur Mails älter als N Tage. Wird beim ersten
     #   "Absender blockieren" automatisch auf 7 gesetzt (Reue-Fenster), falls -1.
     trash_purge_days: int = -1
+    # Strenger Modus (1.99.0): "off" | "suspect" | "strict" - siehe mail/strict.py.
+    strict_mode: str = "off"
     created_at: dt.datetime = Field(default_factory=_now)
 
 

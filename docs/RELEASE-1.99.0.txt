@@ -1,0 +1,36 @@
+SelfMailer 1.99.0 - Scam-Schutz: Absender-Kontext fuer rspamd, strenger Modus / 27.11.2026
+Nur Server (APK bleibt 1.98.2 / Build 136).
+
+Problem
+Scam- und Werbemails kamen trotz eingeschaltetem Spamfilter durch. Zwei Ursachen:
+1. rspamd fragte die Blacklists (Spamhaus, SURBL, URIBL) ueber oeffentliches DNS;
+   die sperren das. Bei 177 von 200 Mails fiel die Link-Pruefung aus.
+   (Behoben auf dem Server, nicht im Code: eigener Unbound-Resolver fuer rspamd.)
+2. SelfMailer prueft Mails erst nach der Zustellung und sagte rspamd nicht, von
+   welchem Server sie kamen. Folge: "unbekannter Hostname" (+2,5), SPF/DMARC
+   schlugen falsch aus, echte Mails landeten im Grenzbereich.
+
+Loesung
+- backend/app/mail/spam_context.py (neu): sucht in den Received-Kopfzeilen den Hop,
+  an dem der Anbieter (web.de, Gmail, Strato, ...) die Mail von aussen angenommen
+  hat, und gibt IP/HELO/Hostname, Return-Path und Empfaenger an rspamd weiter.
+  Mails vom Anbieter selbst (Google -> Gmail): unterster eigener Server. Nichts
+  Eindeutiges gefunden -> kein Kontext, Bewertung wie bisher.
+- scan.rspamd_check: Kontext-Kopfzeilen; neues Feld "suspicious" fuer den
+  Grenzbereich (rspamd-Aktion greylist/soft reject, ab 4 Punkten).
+- Strenger Modus je Konto (MailAccount.strict_mode, neue Spalte, Standard "off"):
+  "suspect" = unbekannter Absender UND Grenzbereich -> Ordner "Unbekannt";
+  "strict" = jeder unbekannte Absender -> "Unbekannt". Ordner wird bei Bedarf
+  angelegt (INBOX.Unbekannt bei Servern mit INBOX-Namensraum). Bekannt = Kontakte,
+  Absender frueherer Mails ausserhalb Spam/Papierkorb/Unbekannt (alle Konten),
+  Empfaenger gesendeter Mails. Absender liegen verschluesselt in der DB, deshalb
+  einmal je Pruefung in Python abgeglichen (backend/app/mail/strict.py).
+  Aussortierte Mails loesen keinen Push aus. Geloescht wird nichts.
+- Weboberflaeche: Konten -> "Unbekannte Absender" (12 Sprachen).
+- Fix: Spam-Lernen im Hintergrund nutzte das abgelaufene Request-Objekt
+  (DetachedInstanceError im Log); das Konto wird jetzt im Thread neu geladen.
+
+Pruefung
+Backend 618 Tests gruen (neu: tests/test_scam_schutz.py, 15 Tests), ruff sauber,
+Frontend tsc/Build/Tests gruen. Gegenprobe mit 310 echten Posteingangs-Mails
+(8 Konten): Spam-Einstufung 15 -> 5, Grenzbereich 39 -> 6.

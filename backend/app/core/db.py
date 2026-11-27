@@ -71,6 +71,8 @@ _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
         ("last_notified_unseen", "INTEGER DEFAULT -1"),
         ("spam_purge_days", "INTEGER DEFAULT -1"),
         ("trash_purge_days", "INTEGER DEFAULT -1"),
+        # Strenger Modus (1.99.0); Bestandskonten bleiben AUS.
+        ("strict_mode", "VARCHAR DEFAULT 'off'"),
         # Leer (Backfill '') = strikte Zertifikatspruefung fuer alle Bestandskonten.
         ("imap_tls_fingerprint", "VARCHAR"),
     ],

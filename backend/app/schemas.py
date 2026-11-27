@@ -145,6 +145,7 @@ class AccountOut(BaseModel):
     signature: str = ""
     spam_purge_days: int = -1
     trash_purge_days: int = -1
+    strict_mode: str = "off"
 
 
 class TlsCertificateOut(BaseModel):
@@ -180,6 +181,8 @@ class AccountUpdate(BaseModel):
     # -1 = aus | 0 = sofort | N>0 = Mails älter als N Tage endgültig löschen
     spam_purge_days: int | None = Field(default=None, ge=-1, le=3650)
     trash_purge_days: int | None = Field(default=None, ge=-1, le=3650)
+    # Strenger Modus: "off" | "suspect" (Mittelweg) | "strict"
+    strict_mode: Literal["off", "suspect", "strict"] | None = None
 
     @field_validator("protocol")
     @classmethod
