@@ -450,23 +450,32 @@ def read_folder_counts(session: Session, account_id: int) -> list[dict]:
     return [{"name": r.folder, "unseen": r.unseen, "total": r.total, "special": r.special} for r in rows]
 
 
-def write_folder_counts(session: Session, account_id: int, items: list[dict]) -> None:
-    """Ersetzt den Ordner-Cache eines Kontos mit frisch live geholten Zählern."""
+def write_folder_counts(session: Session, account_id: int, items: list[dict]) -> list[dict]:
+    """Ersetzt den Ordner-Cache eines Kontos mit frisch live geholten Zählern.
+
+    Ordner mit gescheitertem STATUS ("failed") behalten ihre alten Zähler (seit
+    1.99.1) - sonst stuende dort 0. Liefert die tatsaechlich gespeicherte Liste."""
     old = session.exec(
         select(CachedFolder).where(CachedFolder.account_id == account_id)
     ).all()
+    alt = {r.folder: (r.unseen, r.total) for r in old}
     for r in old:
         session.delete(r)
+    out: list[dict] = []
     for idx, it in enumerate(items):
         name = it.get("name")
         if not name:
             continue
+        unseen, total = int(it.get("unseen", 0) or 0), int(it.get("total", 0) or 0)
+        if it.get("failed") and name in alt:
+            unseen, total = alt[name]
         session.add(CachedFolder(
-            account_id=account_id, folder=name, idx=idx,
-            unseen=int(it.get("unseen", 0) or 0), total=int(it.get("total", 0) or 0),
+            account_id=account_id, folder=name, idx=idx, unseen=unseen, total=total,
             special=str(it.get("special", "") or ""),
         ))
+        out.append({**it, "unseen": unseen, "total": total})
     session.commit()
+    return out
 
 
 @timing.measured("cache_read")
@@ -899,15 +908,24 @@ def _sync_folder_unlocked(
             with timing.phase("folder_status"):
                 st = box.folder.status(folder, ["UIDVALIDITY", "MESSAGES", "UNSEEN"])
         except Exception:  # noqa: BLE001
-            st = {}
+            st = None
         _status_s = time.monotonic() - _t_status
-        uidvalidity = int(st.get("UIDVALIDITY", 0) or 0)
-        total = int(st.get("MESSAGES", 0) or 0)
-        unseen = int(st.get("UNSEEN", 0) or 0)
 
         fs = session.exec(
             select(FolderSync).where(FolderSync.account_id == account.id, FolderSync.folder == folder)
         ).first()
+        # STATUS gescheitert (seit 1.99.1): NICHT als "Ordner leer" werten. Mit dem
+        # letzten bekannten Stand weiterarbeiten, nichts davon ueberschreiben und
+        # nicht prunen. Ohne bekannten Stand lieber diesen Lauf abbrechen.
+        status_ok = st is not None
+        if not status_ok:
+            if fs is None or not fs.uidvalidity:
+                raise RuntimeError("STATUS fehlgeschlagen, kein bekannter Ordnerstand")
+            uidvalidity, total, unseen = fs.uidvalidity, fs.total, fs.unseen
+        else:
+            uidvalidity = int(st.get("UIDVALIDITY", 0) or 0)
+            total = int(st.get("MESSAGES", 0) or 0)
+            unseen = int(st.get("UNSEEN", 0) or 0)
 
         cached_rows = session.exec(
             select(CachedMessage).options(defer(CachedMessage.detail_json)).where(
@@ -942,7 +960,7 @@ def _sync_folder_unlocked(
         # Dann NICHT prunen — sonst würden gültige Mails fälschlich als „verschwunden"
         # gewertet und die Liste flackerte. So wächst der Cache nur zur Vereinigung
         # aller je gesehenen Teilmengen und schrumpft nie durch einen schlechten Sync.
-        reliable = total <= 0 or len(server_set) >= total * 0.5
+        reliable = status_ok and (total <= 0 or len(server_set) >= total * 0.5)
 
         # Verschwundene NICHT sofort löschen — erst nach _MISS_LIMIT Syncs in Folge
         # ohne Treffer (Härtung gegen flatternde Server). Wieder aufgetauchte Mails
@@ -1129,10 +1147,11 @@ def _sync_folder_unlocked(
         # has_cache/"leerer Ordner" haengen daran.)
         if _neuer_modseq and flags:
             fs.highest_modseq = _neuer_modseq
-        if uidvalidity:
-            fs.uidvalidity = uidvalidity
-        fs.total = total
-        fs.unseen = unseen
+        if status_ok:
+            if uidvalidity:
+                fs.uidvalidity = uidvalidity
+            fs.total = total
+            fs.unseen = unseen
         if flags or fs.last_sync is None:
             fs.last_sync = now
         session.add(fs)

@@ -8,6 +8,15 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.99.1 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 **Marking a mail no longer deletes anything**: setting read/star/labels used to send an EXPUNGE afterwards, which permanently removed every mail in that folder that another program (Outlook, Thunderbird, Apple Mail) had only marked for deletion. Now only the flag is set.
+- 🇩🇪 **Markieren löscht nichts mehr**: Gelesen/Stern/Label setzen schickte hinterher ein EXPUNGE, das alle Mails des Ordners endgültig entfernte, die ein anderes Programm (Outlook, Thunderbird, Apple Mail) nur zum Löschen markiert hatte. Jetzt wird nur noch das Flag gesetzt.
+- 🇬🇧 **Search with umlauts works**: server search for “Müller”, “Größe” and similar found nothing, and replies with umlauts in the subject were missing from conversations. Now searched as UTF-8.
+- 🇩🇪 **Suche mit Umlauten funktioniert**: Die Server-Suche nach „Müller“, „Größe“ usw. fand nichts, und Antworten mit Umlaut im Betreff fehlten in Unterhaltungen. Jetzt wird in UTF-8 gesucht.
+- 🇬🇧 **No more false “N new mails” pushes**: when the mail server briefly failed to answer a count, SelfMailer stored 0 and on the next good run reported old mails as new. Failed counts now keep the last known value; a failed folder list no longer empties the sidebar.
+- 🇩🇪 **Keine falschen „N neue Mails“-Pushes mehr**: Hakte der Mailserver kurz beim Zählen, speicherte SelfMailer 0 und meldete beim nächsten guten Lauf alte Mails als neu. Gescheiterte Zählungen behalten jetzt den letzten bekannten Wert, eine gescheiterte Ordnerliste leert die Seitenleiste nicht mehr.
+- 📄 [RELEASE-1.99.1.txt](docs/RELEASE-1.99.1.txt)
+
 ## 1.99.0 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 **Better spam filter, sender server is now known**: SelfMailer tells the spam filter (rspamd) which server a mail really came from. Before, SPF/DMARC checks misfired and many genuine mails (Google, shops) got penalty points. Test with 310 real mails: wrongly flagged as spam 15 → 5, grey zone 39 → 6.
 - 🇩🇪 **Besserer Spamfilter, Absender-Server ist jetzt bekannt**: SelfMailer sagt dem Spamfilter (rspamd), von welchem Server eine Mail wirklich kam. Vorher schlugen SPF/DMARC falsch aus und viele echte Mails (Google, Shops) bekamen Minuspunkte. Test mit 310 echten Mails: fälschlich Spam 15 → 5, Grenzbereich 39 → 6.
