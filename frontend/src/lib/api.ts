@@ -128,6 +128,7 @@ export type Account = {
   // -1 = aus | 0 = sofort | N>0 = Mails älter als N Tage endgültig löschen
   spam_purge_days: number;
   trash_purge_days: number;
+  strict_mode?: string;
 };
 /** Zertifikat des IMAP-Servers (POST /accounts/{id}/tls-certificate, ohne Login). */
 export type TlsCertificate = {

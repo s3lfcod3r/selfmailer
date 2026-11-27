@@ -180,18 +180,20 @@ def _neue_pruefen(acc: MailAccount, pw: str, res: dict) -> dict:
         return res
     try:
         flags = security_mod.user_flags(acc.user_id)
-        if not (flags.get("sec_virus_scan") or flags.get("sec_spam_filter")):
+        streng = getattr(acc, "strict_mode", "off") or "off"
+        if not (flags.get("sec_virus_scan") or flags.get("sec_spam_filter") or streng != "off"):
             return res
         erg = scan_mod.inspect_new(acc, pw, "INBOX", uids,
-                                   virus=bool(flags.get("sec_virus_scan")), spam=bool(flags.get("sec_spam_filter")))
+                                   virus=bool(flags.get("sec_virus_scan")), spam=bool(flags.get("sec_spam_filter")),
+                                   strict_mode=streng)
     except Exception:  # noqa: BLE001 - Pruefung darf Sync/Push nie aufhalten
         logger.warning("Spam-/Virenpruefung fehlgeschlagen (account_id=%s)", acc.id, exc_info=True)
         return res
     weg = set(erg.get("moved") or [])
     if not weg:
         return res
-    logger.info("Spam-/Virenschutz: %d Mail(s) in den Spam-Ordner (account_id=%s, Virus=%s, Spam=%s)",
-                len(weg), acc.id, erg.get("virus"), erg.get("spam"))
+    logger.info("Spam-/Virenschutz: %d Mail(s) aussortiert (account_id=%s, Virus=%s, Spam=%s, Unbekannt=%s)",
+                len(weg), acc.id, erg.get("virus"), erg.get("spam"), erg.get("unknown", 0))
     try:
         with Session(engine) as s:
             cache_mod.remove_uids(s, acc.id or 0, "INBOX", sorted(weg))

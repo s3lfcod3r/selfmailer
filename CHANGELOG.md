@@ -8,6 +8,15 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.99.0 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 **Better spam filter, sender server is now known**: SelfMailer tells the spam filter (rspamd) which server a mail really came from. Before, SPF/DMARC checks misfired and many genuine mails (Google, shops) got penalty points. Test with 310 real mails: wrongly flagged as spam 15 → 5, grey zone 39 → 6.
+- 🇩🇪 **Besserer Spamfilter, Absender-Server ist jetzt bekannt**: SelfMailer sagt dem Spamfilter (rspamd), von welchem Server eine Mail wirklich kam. Vorher schlugen SPF/DMARC falsch aus und viele echte Mails (Google, Shops) bekamen Minuspunkte. Test mit 310 echten Mails: fälschlich Spam 15 → 5, Grenzbereich 39 → 6.
+- 🇬🇧 **Strict mode per account** (Accounts → Unknown senders, off by default): mail from senders you don't know yet goes to the folder “Unbekannt” instead of the inbox, without push. Either only suspicious mail (grey zone) or all of it. Known = contacts, people you wrote to, or who wrote to you before. Nothing is deleted.
+- 🇩🇪 **Strenger Modus je Konto** (Konten → Unbekannte Absender, standardmäßig aus): Mails von Absendern, die du noch nicht kennst, landen im Ordner „Unbekannt“ statt im Posteingang, ohne Push. Wahlweise nur verdächtige (Grenzbereich) oder alle. Bekannt = Kontakte, Leute, denen du geschrieben hast oder die dir schon geschrieben haben. Gelöscht wird nichts.
+- 🇬🇧 Fix: the spam button's learning step crashed in the background and did not report what it learned.
+- 🇩🇪 Fix: Das Lernen am Spam-Knopf brach im Hintergrund mit einem Fehler ab und meldete nicht, was gelernt wurde.
+- 📄 [RELEASE-1.99.0.txt](docs/RELEASE-1.99.0.txt)
+
 ## 1.98.2 · Build 136
 - 🇬🇧 **Notifications show sender and subject on mobile data too**: the server now puts the preview into the Google push, encrypted for each phone with its own key (Google only sees unreadable text). The app decrypts it locally and no longer has to reach the server first, so “New e-mail” without details should be gone. Older apps keep the previous behaviour.
 - 🇩🇪 **Benachrichtigungen zeigen Absender und Betreff auch unterwegs**: Der Server legt die Vorschau jetzt in den Google-Push, verschlüsselt für jedes Handy mit dessen eigenem Schlüssel (Google sieht nur unlesbaren Text). Die App entschlüsselt sie selbst und muss den Server nicht mehr erst erreichen, „Neue E-Mail“ ohne Angaben sollte damit verschwinden. Ältere Apps verhalten sich wie bisher.

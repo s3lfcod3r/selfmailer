@@ -376,7 +376,7 @@ def test_eintreffen_virus_und_spam_in_den_spam_ordner(account, clamd, monkeypatc
     spam_uids = {"3"}
     # Welche Mail gerade bewertet wird, ueber die Reihenfolge der Mails ermitteln.
     reihenfolge = iter(["1", "3", "4"])          # "2" wird wegen Virus nicht mehr bewertet
-    monkeypatch.setattr(scan_mod, "rspamd_check", lambda raw: scan_mod.SpamUrteil(is_spam=next(reihenfolge) in spam_uids))
+    monkeypatch.setattr(scan_mod, "rspamd_check", lambda raw, headers=None: scan_mod.SpamUrteil(is_spam=next(reihenfolge) in spam_uids))
     erg = scan_mod.inspect_new(_konto(account), "pw", "INBOX", ["1", "2", "3", "4"], virus=True, spam=True)
     assert erg["moved"] == ["2", "3"] and erg["virus"] == 1 and erg["spam"] == 1
     assert erg["moved_unseen"] == 1                       # 2 ungelesen, 3 war gelesen

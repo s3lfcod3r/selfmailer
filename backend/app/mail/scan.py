@@ -28,6 +28,7 @@ from ..core.config import get_settings
 from ..core.db import engine
 from ..models import AttachmentScan, MailAccount
 from . import imap as imap_mod
+from . import spam_context, strict
 
 logger = logging.getLogger(__name__)
 
@@ -178,15 +179,21 @@ class SpamUrteil:
     score: float = 0.0
     required: float = 0.0
     action: str = ""
+    # Grenzbereich (seit 1.99.0): kein Spam, aber auch nicht eindeutig sauber.
+    # rspamd meldet das als "greylist"/"soft reject" (Standard ab 4 Punkten).
+    suspicious: bool = False
 
 
-def rspamd_check(raw: bytes) -> SpamUrteil | None:
-    """Mail bewerten (/checkv2). None = nicht bewertet (Fehler/nicht eingerichtet)."""
+def rspamd_check(raw: bytes, headers: dict[str, str] | None = None) -> SpamUrteil | None:
+    """Mail bewerten (/checkv2). None = nicht bewertet (Fehler/nicht eingerichtet).
+
+    headers: Kontext fuer rspamd (IP/Helo/Hostname des Absender-Servers, From,
+    Rcpt) - siehe spam_context.rspamd_headers."""
     url = (get_settings().rspamd_url or "").strip().rstrip("/")
     if not url:
         return None
     try:
-        r = httpx.post(f"{url}/checkv2", content=raw, timeout=_RSPAMD_TIMEOUT)
+        r = httpx.post(f"{url}/checkv2", content=raw, headers=headers or None, timeout=_RSPAMD_TIMEOUT)
         r.raise_for_status()
         j = r.json()
     except (httpx.HTTPError, ValueError) as exc:
@@ -194,10 +201,13 @@ def rspamd_check(raw: bytes) -> SpamUrteil | None:
         return None
     action = str(j.get("action") or "")
     # rspamd entscheidet selbst: "add header"/"rewrite subject"/"reject" = Spam.
-    # "greylist"/"soft reject" sind Zustell-Verzoegerungen, kein Urteil.
+    # "greylist"/"soft reject" sind beim Empfang Zustell-Verzoegerungen - fuer uns
+    # (Pruefung nach der Zustellung) heisst das: Grenzbereich/verdaechtig.
+    spam = action in ("add header", "rewrite subject", "reject")
     return SpamUrteil(
-        is_spam=action in ("add header", "rewrite subject", "reject"),
+        is_spam=spam,
         score=float(j.get("score") or 0.0), required=float(j.get("required_score") or 0.0), action=action,
+        suspicious=not spam and action in ("greylist", "soft reject"),
     )
 
 
@@ -218,22 +228,36 @@ def rspamd_learn(raw: bytes, spam: bool) -> bool:
 
 # --- Pruefung beim Eintreffen -------------------------------------------------------
 
-def inspect_new(acc: MailAccount, password: str, folder: str, uids: list[str], *,
-                virus: bool, spam: bool) -> dict:
-    """Neu eingetroffene Mails pruefen; Virus oder Spam -> in den Spam-Ordner.
+def _rspamd_kontext(msg, rcpt: str) -> dict[str, str]:
+    try:
+        return spam_context.rspamd_headers(msg.obj, rcpt)
+    except Exception:  # noqa: BLE001 - ohne Kontext bewertet rspamd wie bisher
+        return {}
 
-    Liefert {"moved": [uids], "moved_unseen": n, "virus": n, "spam": n}. Holt die
-    Mails in EINER Verbindung vollstaendig (BODY.PEEK - nichts wird gelesen
+
+def inspect_new(acc: MailAccount, password: str, folder: str, uids: list[str], *,
+                virus: bool, spam: bool, strict_mode: str = "off") -> dict:
+    """Neu eingetroffene Mails pruefen; Virus oder Spam -> in den Spam-Ordner,
+    unbekannte Absender (strenger Modus) -> in den Ordner "Unbekannt".
+
+    Liefert {"moved": [uids], "moved_unseen": n, "virus": n, "spam": n, "unknown": n}.
+    Holt die Mails in EINER Verbindung vollstaendig (BODY.PEEK - nichts wird gelesen
     markiert), hoechstens _INSPECT_MAX je Lauf und nur bis _INSPECT_MAX_BYTES.
     """
-    leer = {"moved": [], "moved_unseen": 0, "virus": 0, "spam": 0}
+    leer = {"moved": [], "moved_unseen": 0, "virus": 0, "spam": 0, "unknown": 0}
     virus = virus and clamav_configured()
     spam = spam and rspamd_configured()
-    if not uids or not (virus or spam) or acc.id is None:
+    strict_mode = strict.normalize_mode(strict_mode)
+    # Mittelweg braucht das rspamd-Urteil; ohne Spamfilter gibt es keinen Grenzbereich.
+    if strict_mode == "suspect" and not spam:
+        strict_mode = "off"
+    if not uids or not (virus or spam or strict_mode != "off") or acc.id is None:
         return leer
     kandidaten = list(dict.fromkeys(uids))[-_INSPECT_MAX:]
     verschieben: list[str] = []
-    ungelesen = 0
+    unbekannt: list[str] = []
+    ungelesen = ungelesen_unbekannt = 0
+    bekannt: set[str] | None = None   # erst laden, wenn der strenge Modus es braucht
     n_virus = n_spam = 0
     with imap_mod._mailbox(acc, password, folder=folder, lock_timeout=10.0, op="pruefen") as box:
         koepfe = box.fetch(imap_mod.AND(uid=",".join(kandidaten)), uid_list=kandidaten,
@@ -258,12 +282,13 @@ def inspect_new(acc: MailAccount, password: str, folder: str, uids: list[str], *
                     n_virus += 1
                     logger.warning("Virus in Anhang gefunden (account_id=%s): %s", acc.id,
                                    ", ".join(sig for _i, _n, st, sig in ergebnisse if st == "infected"))
+            urteil = None
             if spam and not treffer:
                 try:
                     roh = msg.obj.as_bytes()
                 except Exception:  # noqa: BLE001
                     roh = b""
-                urteil = rspamd_check(roh) if roh else None
+                urteil = rspamd_check(roh, _rspamd_kontext(msg, acc.email)) if roh else None
                 if urteil is not None and urteil.is_spam:
                     treffer = True
                     n_spam += 1
@@ -271,14 +296,37 @@ def inspect_new(acc: MailAccount, password: str, folder: str, uids: list[str], *
                 verschieben.append(msg.uid)
                 if imap_mod.SEEN not in msg.flags:
                     ungelesen += 1
+                continue
+            if strict_mode != "off" and acc.user_id is not None:
+                grenzfall = urteil is not None and urteil.suspicious
+                if strict_mode == "strict" or grenzfall:
+                    absender = strict.sender_address(getattr(msg, "from_", "") or "")
+                    if bekannt is None:
+                        bekannt = strict.known_senders(acc.user_id, account_id=acc.id, folder=folder,
+                                                       new_uids=kandidaten)
+                    if absender and absender not in bekannt:
+                        unbekannt.append(msg.uid)
+                        if imap_mod.SEEN not in msg.flags:
+                            ungelesen_unbekannt += 1
+        spam_ordner = imap_mod._spam_folder(box) if (verschieben or unbekannt) else None
         if verschieben:
-            ziel = imap_mod._spam_folder(box)
-            if ziel and ziel != folder:
-                box.move(verschieben, ziel)   # LIST aendert die Auswahl nicht
+            if spam_ordner and spam_ordner != folder:
+                box.move(verschieben, spam_ordner)   # LIST aendert die Auswahl nicht
             else:
                 logger.info("Kein Spam-Ordner gefunden - verdaechtige Mails bleiben liegen (account_id=%s)", acc.id)
                 verschieben, ungelesen = [], 0
-    return {"moved": verschieben, "moved_unseen": ungelesen, "virus": n_virus, "spam": n_spam}
+        n_unbekannt = 0
+        if unbekannt:
+            ziel = strict.ensure_unknown_folder(box, spam_ordner)
+            if ziel and ziel != folder:
+                box.move(unbekannt, ziel)
+                n_unbekannt = len(unbekannt)
+                ungelesen += ungelesen_unbekannt
+                verschieben = verschieben + unbekannt
+                logger.info("Strenger Modus: %d Mail(s) unbekannter Absender nach %s (account_id=%s)",
+                            n_unbekannt, ziel, acc.id)
+    return {"moved": verschieben, "moved_unseen": ungelesen, "virus": n_virus, "spam": n_spam,
+            "unknown": n_unbekannt}
 
 
 _MID_RE = re.compile(r'<[^<>"\\\s]{1,400}>')

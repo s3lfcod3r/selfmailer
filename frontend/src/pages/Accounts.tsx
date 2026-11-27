@@ -14,6 +14,7 @@ type Form = {
   auth_user: string; protocol: string; signature: string;
   spam_purge_days: number;
   trash_purge_days: number;
+  strict_mode: string;
 };
 
 const EMPTY: Form = {
@@ -21,6 +22,7 @@ const EMPTY: Form = {
   imap_host: "", imap_port: 993, imap_ssl: true, imap_tls_fingerprint: "",
   smtp_host: "", smtp_port: 587, smtp_starttls: true,
   auth_user: "", protocol: "imap", signature: "", spam_purge_days: -1, trash_purge_days: -1,
+  strict_mode: "off",
 };
 
 function formFrom(a: Account): Form {
@@ -32,6 +34,7 @@ function formFrom(a: Account): Form {
     auth_user: a.auth_user, protocol: a.protocol, signature: a.signature ?? "",
     spam_purge_days: a.spam_purge_days ?? -1,
     trash_purge_days: a.trash_purge_days ?? -1,
+    strict_mode: a.strict_mode ?? "off",
   };
 }
 
@@ -268,6 +271,20 @@ export function Accounts() {
                   </label>
                   <p className="mail-from" style={{ margin: "0.4rem 0 0.6rem" }}>{t("accounts.trashPurgeHint")}</p>
                   <button type="button" className="ghost" onClick={() => purgeTrashNow(a)}>{t("accounts.trashPurgeNow")}</button>
+                </fieldset>
+                </Fold>
+                <Fold title={<>🛡 {t("accounts.strictSection")}</>}>
+                <fieldset className="acc-fieldset">
+                  <label className="stack" style={{ gap: "0.35rem" }}>
+                    <span className="label">{t("accounts.strictLabel")}</span>
+                    <select value={editForm.strict_mode}
+                      onChange={(e) => setEditForm((f) => ({ ...f, strict_mode: e.target.value }))}>
+                      <option value="off">{t("accounts.strictOff")}</option>
+                      <option value="suspect">{t("accounts.strictSuspect")}</option>
+                      <option value="strict">{t("accounts.strictStrict")}</option>
+                    </select>
+                  </label>
+                  <p className="mail-from" style={{ margin: "0.4rem 0 0" }}>{t("accounts.strictHint")}</p>
                 </fieldset>
                 </Fold>
                 <div className="row">
