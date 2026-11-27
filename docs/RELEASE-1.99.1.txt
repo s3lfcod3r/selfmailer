@@ -1,0 +1,34 @@
+SelfMailer 1.99.1 - drei Server-Fehler aus der Code-Durchsicht / 27.11.2026
+Nur Server (APK bleibt 1.98.2 / Build 136).
+
+1. Markieren ohne EXPUNGE (Datenverlust)
+   imap_tools MailBox.flag() schickt nach jedem STORE ein EXPUNGE. Mails, die ein
+   anderer Client nur mit \Deleted markiert hatte, waren dadurch beim naechsten
+   Gelesen-/Stern-/Label-Setzen in SelfMailer endgueltig weg.
+   Neu: imap._store_flags - UID STORE in 200er-Teilen, kein EXPUNGE, Flag-Name
+   und UIDs werden geprueft. Ersetzt alle box.flag()-Aufrufe (set_flags,
+   set_flags_many, set_keyword, Soft-Delete, Regeln). Echtes Loeschen
+   (box.delete) bleibt unveraendert.
+
+2. Suche/Unterhaltung mit Umlauten
+   imap_tools sucht mit CHARSET US-ASCII; "Müller" warf schon beim Kodieren einen
+   UnicodeEncodeError, die Suche lieferte still nichts. Neu: imap._search_uids -
+   Umlaut-Felder (Text, Von, An, Betreff) als IMAP-Literal mit CHARSET UTF-8
+   (Gmail lehnt 8-Bit in normalen Strings ab: "Could not parse command"), je Feld
+   ein SEARCH und Schnittmenge; reines ASCII wie bisher. Live geprueft mit
+   Strato, web.de und Gmail ("für": je 20 Treffer). Der Betreff fuer die
+   Unterhaltungssuche wird zusaetzlich von Steuerzeichen (CR/LF) befreit.
+
+3. Gescheiterte Zaehler nicht als 0
+   _status_of liefert bei Fehler None statt (0, 0); folder_counts wiederholt
+   einmal und markiert den Ordner sonst als "failed". write_folder_counts
+   behaelt fuer solche Ordner die alten Zaehler, _push_check ignoriert sie
+   (kein Aufraeum-Refresh, kein falscher "N neue Mails"-Push). Leere
+   Ordnerliste (LIST gescheitert) bricht ab statt den Ordner-Cache zu leeren;
+   der Live-Abruf in der Oberflaeche zeigt dann den Cache. sync_folder: STATUS-
+   Fehler = letzter bekannter Stand, nichts ueberschreiben, nicht prunen.
+
+Pruefung
+Backend 626 Tests gruen (neu: tests/test_review_fixes_1991.py, 8 Tests, inkl.
+Gegenproben: imap_tools flag() schickt EXPUNGE, uids() wirft bei Umlaut), ruff
+sauber.

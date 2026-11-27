@@ -288,9 +288,15 @@ def folder_counts(
             return _override_unseen_from_cache(session, account_id, cached)
         raise HTTPException(503, "Ordner werden gerade aktualisiert. Bitte kurz warten.", headers={"Retry-After": "30"})
     try:
-        out = imap_mod.folder_counts(acc, _account_secret(acc))
         try:
-            cache_mod.write_folder_counts(session, account_id, out)
+            out = imap_mod.folder_counts(acc, _account_secret(acc))
+        except Exception:  # noqa: BLE001 - Live-Abruf gescheitert: Cache bleibt stehen
+            if cached:
+                logger.info("Live-Ordnerzaehler fehlgeschlagen, Cache bleibt (account_id=%s)", account_id, exc_info=True)
+                return _override_unseen_from_cache(session, account_id, cached)
+            raise
+        try:
+            out = cache_mod.write_folder_counts(session, account_id, out)
         except Exception:  # noqa: BLE001 - Cache-Pflege darf den Abruf nie kippen
             pass
         return _override_unseen_from_cache(session, account_id, out)
