@@ -47,6 +47,21 @@ _ADMIN = {"username": "admin@self", "password": "supersecret-123", "display_name
 
 
 @pytest.fixture(autouse=True)
+def fresh_login_backoff():
+    """Die Login-Wartezeit (1.99.2) merkt sich Fehlversuche prozessweit. Ohne
+    Reset wuerden Tests mit absichtlich falschen Passwoertern sich gegenseitig
+    in die Wartezeit schicken."""
+    from app.core.lan_policy import forget
+    from app.core.ratelimit import reset_login_failures
+
+    reset_login_failures()
+    forget()
+    yield
+    reset_login_failures()
+    forget()
+
+
+@pytest.fixture(autouse=True)
 def no_background_pool_cleanup(monkeypatch):
     """Tests own their fake pools; no worker may outlive a monkeypatch scope.
 

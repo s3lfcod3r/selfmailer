@@ -162,6 +162,9 @@ export const pl: Dict = {
   "login.adminToken": "Token administratora (jeśli ustawiony przez env)",
   "login.submitSetup": "Utwórz konto",
   "login.submitLogin": "Zaloguj się",
+  "login.insecureRemote": "Uwaga: to połączenie nie jest szyfrowane (HTTP) i nie pochodzi z Twojej sieci. Hasło i wiadomości mogą zostać przechwycone – skonfiguruj HTTPS.",
+  "notify.ntfyDetails": "Pokazuj nadawcę i temat w powiadomieniu",
+  "notify.ntfyDetailsHint": "ntfy przesyła zwykły tekst. Włącz tylko, jeśli serwer ntfy należy do Ciebie lub temat jest tajny – w przeciwnym razie powiadomienie zawiera tylko „Nowa wiadomość”.",
 
   // Notes
   "notes.title": "Tytuł",

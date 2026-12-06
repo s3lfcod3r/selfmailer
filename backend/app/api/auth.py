@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import hmac
+import ipaddress
+import logging
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import update
@@ -11,7 +14,13 @@ from ..core.config import get_settings
 from ..core.crypto import decrypt, encrypt
 from ..core.db import get_session
 from ..core.ids import allocate_id
-from ..core.ratelimit import check_rate_limit, client_ip
+from ..core.ratelimit import (
+    check_login_backoff,
+    check_rate_limit,
+    client_ip,
+    record_login_failure,
+    record_login_success,
+)
 from ..core.sessions import claim_mfa, revoke_all, revoke_session, token_user
 from ..core.security import (
     clear_session_cookie,
@@ -52,6 +61,18 @@ _DUMMY_HASH = hash_password("selfmailer-timing-dummy-do-not-use")
 # eingerichtete SelfDashboard-Kachel und jeden Abo-Link sofort stillegen
 # würde. Die UI zeigt diesen Text mit einem Link auf "Token rotieren".
 _FEED_HINT = "Feed-Token jetzt rotieren?"
+
+
+def _local_client(ip: str) -> bool:
+    """Loopback oder private Adresse (LAN, VPN). Nicht lesbare Angaben (Unix-
+    Socket, Testclient) zaehlen als lokal - ueber das Netz kommt immer eine IP."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return True
+    if addr.version == 6 and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    return addr.is_loopback or addr.is_private or addr.is_link_local
 
 
 def _user_count(session: Session) -> int:
@@ -116,10 +137,40 @@ def _verify_second_factor(session: Session, user: User, code: str) -> bool:
     return False
 
 
+_logger = logging.getLogger(__name__)
+# Warnung "HTTP von aussen" hoechstens einmal je Stunde ins Log (sonst flutet
+# jeder Seitenaufruf das Log).
+_INSECURE_WARN_INTERVAL_S = 3600.0
+_insecure_warned_at: float | None = None
+
+
+def _insecure_remote(request: Request) -> bool:
+    """Unverschluesselter Zugriff von AUSSERHALB des eigenen Netzes?
+
+    Durchsicht 2026-12-05, Befund M1: ueber HTTP gehen Passwort, Sitzung und
+    Mails im Klartext. Im LAN/VPN ist das eine bewusste Entscheidung, aus dem
+    Internet nicht. Erkannt wird das nur, wenn SELFMAILER_TRUSTED_PROXIES stimmt
+    (sonst sieht der Server hinter einem Proxy nur dessen LAN-Adresse) - im
+    Zweifel also KEINE Warnung statt einer falschen."""
+    global _insecure_warned_at
+    ip = client_ip(request)
+    if request.url.scheme == "https" or _local_client(ip):
+        return False
+    now = time.monotonic()
+    if _insecure_warned_at is None or now - _insecure_warned_at > _INSECURE_WARN_INTERVAL_S:
+        _insecure_warned_at = now
+        _logger.warning(
+            "Zugriff per HTTP von ausserhalb des eigenen Netzes (%s): Passwoerter und "
+            "Mails gehen unverschluesselt. HTTPS einrichten, siehe docs/HTTPS.md.", ip,
+        )
+    return True
+
+
 @router.get("/status")
-def setup_status(session: Session = Depends(get_session)) -> dict:
-    """Sagt dem Frontend, ob der erste Admin noch angelegt werden muss."""
-    return {"needs_setup": _user_count(session) == 0}
+def setup_status(request: Request, session: Session = Depends(get_session)) -> dict:
+    """Sagt dem Frontend, ob der erste Admin noch angelegt werden muss - und ob
+    die Verbindung unverschluesselt von aussen kommt (Warnhinweis, 1.99.2)."""
+    return {"needs_setup": _user_count(session) == 0, "insecure_remote": _insecure_remote(request)}
 
 
 @router.post("/setup", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -134,6 +185,14 @@ def setup(
     # Wenn ein ADMIN_TOKEN per Env gesetzt ist, muss er stimmen.
     if settings.admin_token and not hmac.compare_digest(data.admin_token or "", settings.admin_token):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Admin-Token falsch")
+    # Ohne ADMIN_TOKEN nur aus dem eigenen Netz (1.99.2, Durchsicht 2026-12-05 N3):
+    # sonst wuerde Admin, wer eine frisch gestartete, oeffentlich erreichbare
+    # Installation zuerst aufruft.
+    if not settings.admin_token and not _local_client(client_ip(request)):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Ersteinrichtung nur aus dem eigenen Netz oder mit SELFMAILER_ADMIN_TOKEN",
+        )
 
     admin = User(
         id=allocate_id(session, User),
@@ -160,12 +219,17 @@ def login(
     # Abfrage → gleiche Bremse für existierende wie nicht existierende Namen (keine
     # Enumeration). Großzügig (30/min), damit normale Nutzer nicht gesperrt werden.
     check_rate_limit(f"login-user:{data.username.strip().lower()}", limit=30, window_s=60)
+    # Wachsende Wartezeit nach Fehlversuchen (1.99.2, N2) - core/ratelimit.py.
+    ip = client_ip(request)
+    check_login_backoff(data.username, ip)
     user = session.exec(select(User).where(User.username == data.username)).first()
     # Immer ein Argon2-Verify ausführen (Dummy-Hash bei unbekanntem User), damit
     # die Antwortzeit nicht verrät, ob der Benutzername existiert.
     password_ok = verify_password(data.password, user.password_hash if user else _DUMMY_HASH)
     if user is None or not password_ok:
+        record_login_failure(data.username, ip)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Anmeldedaten falsch")
+    record_login_success(data.username, ip)
     if not user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Konto gesperrt")
     # 2FA aktiv -> Passwort allein reicht nicht; Zwischen-Token ausstellen

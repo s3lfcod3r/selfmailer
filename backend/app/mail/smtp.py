@@ -15,6 +15,7 @@ from email.utils import formataddr, formatdate, make_msgid, parseaddr
 import aiosmtplib
 
 from ..models import MailAccount
+from ..core.lan_policy import private_blocked_for
 from ..dav.client import DavUrlError, resolve_pinned_host
 
 logger = logging.getLogger(__name__)
@@ -49,7 +50,10 @@ def _gepinnter_socket(account: MailAccount) -> socket.socket:
     und Zertifikatspruefung unveraendert gegen den Hostnamen laufen.
     """
     try:
-        ip = resolve_pinned_host(account.smtp_host, account.smtp_port)
+        ip = resolve_pinned_host(
+            account.smtp_host, account.smtp_port,
+            block_private=private_blocked_for(account.user_id),  # 1.99.2, M2
+        )
     except DavUrlError as exc:
         raise SMTPZielNichtErlaubt(f"SMTP-Server nicht erlaubt: {exc}") from exc
     sock = socket.create_connection((ip, account.smtp_port), timeout=_SMTP_CONNECT_TIMEOUT)

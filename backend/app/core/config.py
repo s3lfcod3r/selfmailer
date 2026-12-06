@@ -18,6 +18,17 @@ _ALLOWED_JWT_ALGS = {"HS256", "HS384", "HS512"}
 # cookie_secure war bis 1.96.9 ein bool - alte .env-Werte gelten weiter.
 _TRUE_WORDS = {"true", "1", "yes", "on"}
 _FALSE_WORDS = {"false", "0", "no", "off"}
+_LAN_TARGET_MODES = {"admin", "all", "none"}
+# Woerter aus Platzhaltern in Beispiel-Dateien und Anleitungen (Durchsicht
+# 2026-12-05, N1): bis 1.99.1 stand in backend/.env.example ein 50 Zeichen
+# langer Platzhalter, der die Laengenpruefung bestand. Wer die Datei 1:1
+# kopierte, hatte ein oeffentlich bekanntes Master-Secret.
+_PLACEHOLDER_MARKERS = ("bitte-ein", "hier-einsetzen", "change-me", "changeme", "your-secret", "replace-me")
+
+
+def _is_placeholder_secret(secret: str) -> bool:
+    low = secret.strip().lower()
+    return any(marker in low for marker in _PLACEHOLDER_MARKERS)
 
 
 class Settings(BaseSettings):
@@ -104,8 +115,24 @@ class Settings(BaseSettings):
     # betreibt Mailserver hinter einem erreichbaren (öffentlichen/VPN-)Hostnamen.
     dav_block_private: bool = False
 
-    # CORS (Dev: Vite-Devserver)
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # Wer darf Ziele im HEIMNETZ eintragen (IMAP/SMTP/DAV/ntfy)? Seit 1.99.2,
+    # Durchsicht 2026-12-05 (M2). Loopback/Link-Local/Cloud-Metadata bleiben
+    # unabhaengig davon IMMER gesperrt.
+    #   admin (Standard) = nur Konten des Admins duerfen private Adressen
+    #                      (192.168.x, 10.x, VPN ...) ansteuern. Ein normaler
+    #                      Nutzer kann den Server so nicht auf Geraete im LAN
+    #                      ansetzen (Redis, Router-Oberflaeche ...).
+    #   all              = alle Nutzer duerfen LAN-Ziele (Verhalten bis 1.99.1).
+    #   none             = niemand, auch nicht der Admin.
+    # dav_block_private=true sperrt LAN-Ziele beim DAV-Abruf weiterhin fuer ALLE
+    # (wie bisher), unabhaengig von dieser Einstellung.
+    lan_targets: str = "admin"
+
+    # CORS: zusaetzliche Browser-Herkuenfte, die mit Sitzung zugreifen duerfen.
+    # Seit 1.99.2 standardmaessig LEER (Durchsicht 2026-12-05, N4): die WebUI
+    # kommt aus demselben Container, und der Vite-Devserver leitet /api per
+    # Proxy weiter - beide brauchen kein CORS.
+    cors_origins: str = ""
 
     # Automatisches DB-Backup (nächtlich, via Scheduler). Konsistentes Online-
     # Backup der SQLite-DB nach data/backups/. backup_keep = Anzahl der zu
@@ -130,6 +157,16 @@ class Settings(BaseSettings):
                 f"(min. {_MIN_SECRET_LEN} Zeichen). Erzeugen mit: "
                 'python -c "import secrets; print(secrets.token_hex(32))"'
             )
+        if _is_placeholder_secret(self.secret):
+            raise ValueError(
+                "SELFMAILER_SECRET ist noch der Platzhalter aus der Beispiel-Datei. "
+                "Bitte einen eigenen Zufallswert eintragen: "
+                'python -c "import secrets; print(secrets.token_hex(32))"'
+            )
+        lan = str(self.lan_targets).strip().lower() or "admin"
+        if lan not in _LAN_TARGET_MODES:
+            raise ValueError("SELFMAILER_LAN_TARGETS muss admin, all oder none sein")
+        self.lan_targets = lan
         if self.jwt_algorithm not in _ALLOWED_JWT_ALGS:
             raise ValueError(f"SELFMAILER_JWT_ALGORITHM muss in {_ALLOWED_JWT_ALGS} liegen")
         mode = str(self.cookie_secure).strip().lower() or "auto"

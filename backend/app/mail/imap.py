@@ -28,6 +28,7 @@ from imap_tools.utils import encode_folder
 from ..models import MailAccount
 from ..core.config import get_settings
 from ..core.fingerprint import normalize_fingerprint
+from ..core.lan_policy import private_blocked_for
 from ..dav.client import DavUrlError, resolve_pinned_host
 from . import timing
 
@@ -503,7 +504,10 @@ def _konto_fingerprint(account: MailAccount) -> str:
 def _pinned_ip_fuer(account: MailAccount) -> str:
     """Geprueste IP fuer den IMAP-Host holen; DavUrlError -> HTTP 400 mit Grund."""
     try:
-        return resolve_pinned_host(account.imap_host, account.imap_port)
+        return resolve_pinned_host(
+            account.imap_host, account.imap_port,
+            block_private=private_blocked_for(account.user_id),  # 1.99.2, M2
+        )
     except DavUrlError as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"IMAP-Server nicht erlaubt: {exc}"

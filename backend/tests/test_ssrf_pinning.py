@@ -58,7 +58,7 @@ def test_gepinnte_ip_wird_wirklich_benutzt(monkeypatch):
         gesehen.append(adresse)
         raise OSError("Verbindung im Test nicht gewollt")
 
-    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port: "203.0.113.7")
+    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port, **_kw: "203.0.113.7")
     monkeypatch.setattr(imap_mod.socket, "create_connection", falsches_create_connection)
     with pytest.raises(OSError):
         imap_mod._neue_mailbox(_konto())
@@ -73,7 +73,7 @@ def test_port_993_bleibt_implizites_tls_auch_ohne_schalter():
 
 
 def test_imap_ssl_aus_auf_port_143_nutzt_starttls(monkeypatch):
-    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port: "203.0.113.7")
+    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port, **_kw: "203.0.113.7")
     monkeypatch.setattr(
         imap_mod.socket, "create_connection",
         lambda *a, **kw: (_ for _ in ()).throw(OSError("kein Server im Test")),
@@ -153,7 +153,7 @@ def test_versand_laeuft_ueber_den_gepinnten_socket(monkeypatch):
         server = _MiniSMTP()
         await server.start()
         konto = _konto(smtp_host="mini.example.org", smtp_port=server.port, smtp_starttls=False)
-        monkeypatch.setattr(smtp_mod, "resolve_pinned_host", lambda host, port: "127.0.0.1")
+        monkeypatch.setattr(smtp_mod, "resolve_pinned_host", lambda host, port, **_kw: "127.0.0.1")
         msg = EmailMessage()
         msg["From"] = "ich@example.org"
         msg["To"] = "du@example.org"

@@ -8,7 +8,8 @@ from sqlalchemy import delete
 from sqlmodel import Session, select
 
 from ..core.db import get_session
-from ..dav.client import DavUrlError, post_pinned, validate_external_url
+from ..core.lan_policy import private_blocked_for
+from ..dav.client import DavUrlError, lan_scope, post_pinned, validate_external_url
 from ..mail import fcm as fcm_mod
 from ..mail import push_preview
 from ..models import DeviceToken, FolderNotify, MailAccount, PushConfig, User
@@ -34,7 +35,12 @@ def get_push(
     cfg = session.exec(select(PushConfig).where(PushConfig.user_id == user.id)).first()
     if cfg is None:
         return PushConfigOut(enabled=False, ntfy_url="", topic="")
-    return PushConfigOut(enabled=cfg.enabled, ntfy_url=cfg.ntfy_url, topic=cfg.topic)
+    return _out(cfg)
+
+
+def _out(cfg: PushConfig) -> PushConfigOut:
+    return PushConfigOut(enabled=cfg.enabled, ntfy_url=cfg.ntfy_url, topic=cfg.topic,
+                         ntfy_details=bool(cfg.ntfy_details))
 
 
 @router.put("", response_model=PushConfigOut)
@@ -52,14 +58,17 @@ def set_push(
     # ablehnen, bevor sie persistiert werden.
     if cfg.ntfy_url:
         try:
-            validate_external_url(cfg.ntfy_url)
+            # Heimnetz-Adresse nur, wenn der Nutzer sie darf (1.99.2, M2).
+            validate_external_url(cfg.ntfy_url, block_private=private_blocked_for(user.id))
         except DavUrlError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"ntfy-URL nicht erlaubt: {exc}") from exc
     cfg.enabled = data.enabled and bool(cfg.ntfy_url) and bool(cfg.topic)
+    if data.ntfy_details is not None:
+        cfg.ntfy_details = data.ntfy_details
     session.add(cfg)
     session.commit()
     session.refresh(cfg)
-    return PushConfigOut(enabled=cfg.enabled, ntfy_url=cfg.ntfy_url, topic=cfg.topic)
+    return _out(cfg)
 
 
 # ---- Pro-Ordner-Benachrichtigung je Konto -------------------------------
@@ -139,9 +148,11 @@ def test_push(
     if ntfy_on and cfg is not None:
         try:
             # SSRF-Schutz mit IP-Pinning (prüft + verbindet zur geprüften IP).
-            post_pinned(cfg.ntfy_url.rstrip("/"),
-                        json={"topic": cfg.topic, "title": "SelfMailer Test", "message": "Push funktioniert ✅", "tags": ["white_check_mark"]},
-                        timeout=10.0)
+            with lan_scope(private_blocked_for(user.id)):
+                post_pinned(cfg.ntfy_url.rstrip("/"),
+                            json={"topic": cfg.topic, "title": "SelfMailer Test",
+                                  "message": "Push funktioniert ✅", "tags": ["white_check_mark"]},
+                            timeout=10.0)
         except Exception:  # noqa: BLE001
             logger.warning("Test-ntfy fehlgeschlagen (user_id=%s)", user.id, exc_info=True)
 

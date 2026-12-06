@@ -12,7 +12,8 @@ import logging
 from sqlmodel import Session, select
 from sqlalchemy.orm import load_only
 
-from ..dav.client import DavUrlError, post_pinned
+from ..core.lan_policy import private_blocked_for
+from ..dav.client import DavUrlError, lan_scope, post_pinned
 from ..models import CachedMessage, MailAccount, PushConfig
 from . import fcm as fcm_mod
 from . import push_preview
@@ -61,11 +62,15 @@ def _push_ntfy(session: Session, account: MailAccount, title: str, text: str) ->
     cfg = session.exec(select(PushConfig).where(PushConfig.user_id == account.user_id)).first()
     if cfg is None or not cfg.enabled or not cfg.ntfy_url or not cfg.topic:
         return
+    if not cfg.ntfy_details:
+        # Ohne Zustimmung keine Absender/Betreffe im Klartext an ntfy (1.99.2, N6).
+        title, text = "SelfMailer", "Neue E-Mail"
     payload = {"topic": cfg.topic, "title": title, "message": text, "tags": ["email"]}
     # SSRF-Schutz mit IP-Pinning: prüft die URL UND verbindet zur geprüften IP
     # (kein DNS-Rebinding zwischen Prüfung und POST).
     try:
-        post_pinned(cfg.ntfy_url.rstrip("/"), json=payload, timeout=10.0)
+        with lan_scope(private_blocked_for(account.user_id)):  # 1.99.2, M2
+            post_pinned(cfg.ntfy_url.rstrip("/"), json=payload, timeout=10.0)
     except DavUrlError:
         logger.warning("ntfy-URL blockiert (SSRF-Schutz, user_id=%s)", account.user_id)
     except Exception:  # noqa: BLE001 - Push ist best-effort

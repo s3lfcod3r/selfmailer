@@ -162,6 +162,9 @@ export const sv: Dict = {
   "login.adminToken": "Admin-token (om angivet via env)",
   "login.submitSetup": "Skapa konto",
   "login.submitLogin": "Logga in",
+  "login.insecureRemote": "Varning: anslutningen är okrypterad (HTTP) och kommer inte från ditt eget nätverk. Lösenord och e-post kan läsas av andra – konfigurera HTTPS.",
+  "notify.ntfyDetails": "Visa avsändare och ämne i aviseringen",
+  "notify.ntfyDetailsHint": "ntfy skickar klartext. Aktivera bara om ntfy-servern är din egen eller ämnet är hemligt – annars står det bara ”Nytt e-postmeddelande”.",
 
   // Notes
   "notes.title": "Titel",

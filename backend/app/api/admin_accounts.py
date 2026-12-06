@@ -48,8 +48,10 @@ def add_user_account(
     # SSRF-Schutz wie im Self-Service (accounts.add_account): der Server verbindet
     # sich später serverseitig zu diesen Hosts — interne Ziele (Loopback, LAN,
     # Cloud-Metadata) vorher ausschließen.
-    _check_mail_host("IMAP-Host", data.imap_host, data.imap_port)
-    _check_mail_host("SMTP-Host", data.smtp_host, data.smtp_port)
+    # Massgeblich ist der EIGENTUEMER (user_id), nicht der Admin, der das Konto
+    # anlegt: verbunden wird spaeter im Namen dieses Nutzers (1.99.2, M2).
+    _check_mail_host("IMAP-Host", data.imap_host, data.imap_port, user_id)
+    _check_mail_host("SMTP-Host", data.smtp_host, data.smtp_port, user_id)
     acc = MailAccount(
         id=allocate_id(session, MailAccount),
         user_id=user_id,

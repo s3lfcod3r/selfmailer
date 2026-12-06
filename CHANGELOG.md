@@ -8,6 +8,21 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.99.2 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 **Security review of 5 Dec 2026**: no critical or high findings. The remaining points are hardened without changing anything for normal use in the LAN or over VPN.
+- 🇩🇪 **Sicherheitsprüfung vom 05.12.2026**: keine kritischen oder hohen Funde. Die übrigen Punkte sind gehärtet, ohne dass sich im LAN oder über VPN etwas ändert.
+- 🇬🇧 **Home-network targets only for the admin**: by default only the admin's accounts may use mail, calendar or ntfy servers with a private address (192.168.x, 10.x, VPN). Other users can no longer make the server connect to devices in your LAN. If your users need a mail server in the LAN, set `SELFMAILER_LAN_TARGETS=all`.
+- 🇩🇪 **Ziele im Heimnetz nur für den Admin**: Standardmäßig dürfen nur die Konten des Admins Mail-, Kalender- oder ntfy-Server mit privater Adresse (192.168.x, 10.x, VPN) nutzen. Andere Nutzer können den Server nicht mehr Verbindungen zu Geräten in deinem LAN aufbauen lassen. Brauchen deine Nutzer einen Mailserver im LAN: `SELFMAILER_LAN_TARGETS=all` setzen.
+- 🇬🇧 **Waiting time after wrong passwords**: after 5 failed logins from one address (50 in total for one name) there is a growing pause (30 s up to 15 min) instead of a hard lock, so nobody can lock you out.
+- 🇩🇪 **Wartezeit nach falschen Passwörtern**: Nach 5 Fehlversuchen von einer Adresse (50 insgesamt je Name) folgt eine wachsende Pause (30 s bis 15 Min.) statt einer harten Sperre, damit dich niemand aussperren kann.
+- 🇬🇧 **Warning on unencrypted access from outside**: the sign-in page warns when it is opened over HTTP from outside your own network. In the LAN/VPN nothing changes.
+- 🇩🇪 **Warnung bei unverschlüsseltem Zugriff von außen**: Die Anmeldeseite warnt, wenn sie per HTTP von außerhalb deines Netzes geöffnet wird. Im LAN/VPN ändert sich nichts.
+- 🇬🇧 **First setup only from your own network** unless `SELFMAILER_ADMIN_TOKEN` is set; the example secret is rejected; no developer CORS addresses by default.
+- 🇩🇪 **Ersteinrichtung nur aus dem eigenen Netz**, außer `SELFMAILER_ADMIN_TOKEN` ist gesetzt; das Beispiel-Secret wird abgelehnt; keine Entwickler-CORS-Adressen mehr als Standard.
+- 🇬🇧 **ntfy: sender and subject only if you want**: new switch under Notifications. Existing setups keep showing them, new ones only send “New email”.
+- 🇩🇪 **ntfy: Absender und Betreff nur auf Wunsch**: neuer Schalter unter Benachrichtigungen. Bestehende Einrichtungen zeigen sie weiter, neue schicken nur „Neue E-Mail“.
+- 📄 [RELEASE-1.99.2.txt](docs/RELEASE-1.99.2.txt)
+
 ## 1.99.1 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 **Marking a mail no longer deletes anything**: setting read/star/labels used to send an EXPUNGE afterwards, which permanently removed every mail in that folder that another program (Outlook, Thunderbird, Apple Mail) had only marked for deletion. Now only the flag is set.
 - 🇩🇪 **Markieren löscht nichts mehr**: Gelesen/Stern/Label setzen schickte hinterher ein EXPUNGE, das alle Mails des Ordners endgültig entfernte, die ein anderes Programm (Outlook, Thunderbird, Apple Mail) nur zum Löschen markiert hatte. Jetzt wird nur noch das Flag gesetzt.

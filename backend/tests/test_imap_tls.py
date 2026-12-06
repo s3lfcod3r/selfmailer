@@ -187,7 +187,7 @@ def server(monkeypatch, pki):
     """Fabrik fuer Mini-Server. Pinnt jeden Host auf 127.0.0.1 und vertraut der
     Test-CA zusaetzlich zu den System-CAs - die strikten Einstellungen von
     _standard_kontext (CERT_REQUIRED, Hostname) bleiben dabei unveraendert."""
-    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port: "127.0.0.1")
+    monkeypatch.setattr(imap_mod, "resolve_pinned_host", lambda host, port, **_kw: "127.0.0.1")
     original = imap_mod._standard_kontext
 
     def _mit_test_ca() -> ssl.SSLContext:
