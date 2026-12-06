@@ -6,7 +6,7 @@
 *Selbstgehosteter Mehrbenutzer-Mailclient — mit Kalender, Kontakten, Notizen, nativer Android-App und Echtzeit-Sync.*
 
 [![Build](https://github.com/s3lfcod3r/selfmailer/actions/workflows/ci.yml/badge.svg)](https://github.com/s3lfcod3r/selfmailer/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.99.1-33A78C)
+![Version](https://img.shields.io/badge/version-1.99.2-33A78C)
 ![License](https://img.shields.io/badge/license-All%20rights%20reserved-8A9CAA)
 ![Backend](https://img.shields.io/badge/backend-FastAPI-1F7763)
 ![Web](https://img.shields.io/badge/web-React%20%2B%20Vite-43D3AD)
@@ -209,7 +209,7 @@ Environment variables, all with the prefix `SELFMAILER_`.
 | `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Firebase service-account JSON for Google push. Empty/missing = FCM off. |
 | `SELFMAILER_TRANSLATE_URL` | – | – | Self-hosted LibreTranslate URL for in-app translation (e.g. `http://192.168.1.10:5000`). Empty = off (button hidden). |
 | `SELFMAILER_TRANSLATE_API_KEY` | – | – | Optional API key, only if your LibreTranslate instance requires one |
-| `SELFMAILER_ADMIN_TOKEN` | – | – | If set, first-run admin setup requires this token |
+| `SELFMAILER_ADMIN_TOKEN` | – | – | If set, first-run admin setup requires this token. Without it, setup only works from your own network (LAN/VPN) |
 | `SELFMAILER_BASE_URL` | – | – | Public base URL (e.g. for feed links) |
 | `SELFMAILER_SYNC_INTERVAL` | – | `120` | Seconds between background mail syncs (lower = faster push & sync) |
 | `SELFMAILER_IDLE` | – | `1` | IMAP IDLE on the inbox: new mail is reported by the server right away (one extra connection per account); `0` = off |
@@ -221,6 +221,7 @@ Environment variables, all with the prefix `SELFMAILER_`.
 | `SELFMAILER_SYNC_DISABLE` | – | `0` | Turn off the background sync |
 | `SELFMAILER_IMAP_TIMEOUT` | – | `15` | IMAP socket timeout (seconds) |
 | `SELFMAILER_DAV_BLOCK_PRIVATE` | – | `false` | Block private/LAN targets for DAV pull (SSRF strict mode) |
+| `SELFMAILER_LAN_TARGETS` | – | `admin` | Who may use mail/DAV/ntfy servers with a private (LAN/VPN) address: `admin` (only the admin's accounts), `all`, `none` |
 | `SELFMAILER_JWT_ALGORITHM` | – | `HS256` | `HS256` / `HS384` / `HS512` |
 | `SELFMAILER_BACKUP_ENABLED` | – | `true` | Nightly automatic DB backup (~03:00) |
 | `SELFMAILER_BACKUP_KEEP` | – | `7` | How many backups to keep (`0` = keep all) |
@@ -537,7 +538,7 @@ Umgebungsvariablen, alle mit dem Präfix `SELFMAILER_`.
 | `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Firebase-Service-Account-JSON für Google-Push. Leer/fehlend = FCM aus. |
 | `SELFMAILER_TRANSLATE_URL` | – | – | URL einer selbstgehosteten LibreTranslate-Instanz für die Übersetzung in der App (z. B. `http://192.168.1.10:5000`). Leer = aus (Button ausgeblendet). |
 | `SELFMAILER_TRANSLATE_API_KEY` | – | – | Optionaler API-Key, nur falls deine LibreTranslate-Instanz einen verlangt |
-| `SELFMAILER_ADMIN_TOKEN` | – | – | Wenn gesetzt, verlangt die Ersteinrichtung diesen Token |
+| `SELFMAILER_ADMIN_TOKEN` | – | – | Wenn gesetzt, verlangt die Ersteinrichtung diesen Token. Ohne ihn geht die Ersteinrichtung nur aus dem eigenen Netz (LAN/VPN) |
 | `SELFMAILER_BASE_URL` | – | – | Öffentliche Basis-URL (z. B. für Feed-Links) |
 | `SELFMAILER_SYNC_INTERVAL` | – | `120` | Sekunden zwischen Mail-Syncs im Hintergrund (kleiner = schnellerer Push & Sync) |
 | `SELFMAILER_IDLE` | – | `1` | IMAP IDLE auf dem Posteingang: der Server meldet neue Mails sofort (eine zusätzliche Verbindung je Konto); `0` = aus |
@@ -549,6 +550,7 @@ Umgebungsvariablen, alle mit dem Präfix `SELFMAILER_`.
 | `SELFMAILER_SYNC_DISABLE` | – | `0` | Hintergrund-Sync abschalten |
 | `SELFMAILER_IMAP_TIMEOUT` | – | `15` | IMAP-Socket-Timeout (Sekunden) |
 | `SELFMAILER_DAV_BLOCK_PRIVATE` | – | `false` | Private/LAN-Ziele beim DAV-Abgleich blockieren (strenger SSRF-Modus) |
+| `SELFMAILER_LAN_TARGETS` | – | `admin` | Wer Mail-/DAV-/ntfy-Server mit privater Adresse (LAN/VPN) nutzen darf: `admin` (nur Konten des Admins), `all`, `none` |
 | `SELFMAILER_JWT_ALGORITHM` | – | `HS256` | `HS256` / `HS384` / `HS512` |
 | `SELFMAILER_BACKUP_ENABLED` | – | `true` | Nächtliches automatisches DB-Backup (~03:00) |
 | `SELFMAILER_BACKUP_KEEP` | – | `7` | Anzahl behaltener Backups (`0` = alle behalten) |

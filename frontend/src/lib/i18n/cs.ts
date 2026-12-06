@@ -162,6 +162,9 @@ export const cs: Dict = {
   "login.adminToken": "Admin token (pokud je nastaven přes env)",
   "login.submitSetup": "Vytvořit účet",
   "login.submitLogin": "Přihlásit se",
+  "login.insecureRemote": "Pozor: toto připojení není šifrované (HTTP) a nepochází z vaší vlastní sítě. Heslo a e-maily lze odposlechnout – nastavte prosím HTTPS.",
+  "notify.ntfyDetails": "Zobrazit odesílatele a předmět v oznámení",
+  "notify.ntfyDetailsHint": "ntfy přenáší prostý text. Zapněte jen tehdy, pokud je server ntfy váš nebo je téma tajné – jinak oznámení uvede jen „Nový e-mail“.",
 
   // Notes
   "notes.title": "Název",

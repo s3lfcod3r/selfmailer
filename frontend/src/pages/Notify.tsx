@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { api, type Account, type FolderCount } from "../lib/api";
 import { useLang } from "../lib/i18n";
 
-type PushConfig = { enabled: boolean; ntfy_url: string; topic: string };
+// ntfy_details (1.99.2): Absender + Betreff im Push mitschicken (sonst nur "Neue E-Mail").
+type PushConfig = { enabled: boolean; ntfy_url: string; topic: string; ntfy_details?: boolean };
 
 function randomTopic(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(8));
@@ -47,11 +48,11 @@ export function Notify() {
   }
   useEffect(() => { load(); }, []);
 
-  async function savePush(enabled: boolean) {
+  async function savePush(enabled: boolean, details: boolean = !!cfg.ntfy_details) {
     setErr(""); setNote("");
     const topic = cfg.topic || randomTopic();
     try {
-      const saved = await api.put<PushConfig>("/push", { ntfy_url: url.trim(), topic, enabled });
+      const saved = await api.put<PushConfig>("/push", { ntfy_url: url.trim(), topic, enabled, ntfy_details: details });
       setCfg(saved);
       setUrl(saved.ntfy_url);
       setNote("Gespeichert");
@@ -100,6 +101,14 @@ export function Notify() {
             <code style={{ color: "var(--self-teal-bright)" }}>{cfg.topic}</code>
           </p>
         )}
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginTop: 12, color: "var(--self-text)", fontSize: 13, cursor: "pointer" }}>
+          <input type="checkbox" checked={!!cfg.ntfy_details} style={{ marginTop: 2 }}
+            onChange={(e) => { const on = e.target.checked; setCfg((c) => ({ ...c, ntfy_details: on })); if (cfg.ntfy_url) void savePush(cfg.enabled, on); }} />
+          <span>
+            {t("notify.ntfyDetails")}
+            <span style={{ display: "block", opacity: 0.7 }}>{t("notify.ntfyDetailsHint")}</span>
+          </span>
+        </label>
         <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
           <button style={btn} onClick={() => savePush(true)}>Speichern & aktivieren</button>
           {cfg.enabled && (

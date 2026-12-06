@@ -164,6 +164,9 @@ export const en = {
   "login.adminToken": "Admin token (if set via env)",
   "login.submitSetup": "Create account",
   "login.submitLogin": "Sign in",
+  "login.insecureRemote": "Warning: this connection is unencrypted (HTTP) and does not come from your own network. Password and mail can be read in transit – please set up HTTPS.",
+  "notify.ntfyDetails": "Show sender and subject in the notification",
+  "notify.ntfyDetailsHint": "ntfy transmits plain text. Only enable this if you run the ntfy server yourself or the topic is secret – otherwise the message only says “New email”.",
 
   // Notes
   "notes.title": "Title",

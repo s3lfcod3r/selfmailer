@@ -162,6 +162,9 @@ export const es: Dict = {
   "login.adminToken": "Token de administrador (si se ha definido por env)",
   "login.submitSetup": "Crear cuenta",
   "login.submitLogin": "Iniciar sesión",
+  "login.insecureRemote": "Atención: esta conexión no está cifrada (HTTP) y no procede de tu propia red. La contraseña y los correos pueden ser interceptados; configura HTTPS.",
+  "notify.ntfyDetails": "Mostrar remitente y asunto en la notificación",
+  "notify.ntfyDetailsHint": "ntfy transmite texto sin cifrar. Actívalo solo si el servidor ntfy es tuyo o el tema es secreto; si no, el mensaje solo dirá «Nuevo correo».",
 
   // Notes
   "notes.title": "Título",

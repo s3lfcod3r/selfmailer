@@ -162,6 +162,9 @@ export const fr: Dict = {
   "login.adminToken": "Jeton admin (si défini via env)",
   "login.submitSetup": "Créer le compte",
   "login.submitLogin": "Se connecter",
+  "login.insecureRemote": "Attention : cette connexion n’est pas chiffrée (HTTP) et ne provient pas de votre propre réseau. Le mot de passe et les e-mails peuvent être interceptés – veuillez configurer HTTPS.",
+  "notify.ntfyDetails": "Afficher l’expéditeur et l’objet dans la notification",
+  "notify.ntfyDetailsHint": "ntfy transmet du texte en clair. N’activez cette option que si le serveur ntfy vous appartient ou si le sujet est secret – sinon le message indique seulement « Nouvel e-mail ».",
 
   // Notes
   "notes.title": "Titre",

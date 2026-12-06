@@ -16,6 +16,7 @@ from ..core.crypto import decrypt, encrypt
 from ..core.cleanup import delete_mail_account
 from ..core.db import get_session
 from ..core.ids import allocate_id
+from ..core.lan_policy import private_blocked_for
 from ..dav.client import DavUrlError, validate_external_url
 from ..mail import imap as imap_mod
 from ..models import (
@@ -38,18 +39,21 @@ def _owned(account_id: int, user: User, session: Session) -> MailAccount:
     return acc
 
 
-def _check_mail_host(label: str, host: str, port: int) -> None:
+def _check_mail_host(label: str, host: str, port: int, owner_id: int | None) -> None:
     """SSRF-Schutz: der Server verbindet sich serverseitig zu imap_host/smtp_host.
     Ohne Prüfung könnte ein angemeldeter Nutzer interne Ziele (Loopback,
     link-local 169.254.169.254 Cloud-Metadata, LAN) ansteuern. Dieselbe
     Blockliste/DNS-Auflösung wie bei DAV/ntfy wiederverwenden. Eine ``http``-
     URL ist nur Träger für Host+Port — geprüft wird die aufgelöste IP, nicht
-    das Schema."""
+    das Schema.
+
+    owner_id = Eigentuemer des Kontos (seit 1.99.2, M2): Heimnetz-Adressen nur,
+    wenn core/lan_policy.py es fuer ihn erlaubt - standardmaessig nur dem Admin."""
     host = (host or "").strip()
     if not host:
         return
     try:
-        validate_external_url(f"http://{host}:{port}/")
+        validate_external_url(f"http://{host}:{port}/", block_private=private_blocked_for(owner_id))
     except DavUrlError as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"{label} nicht erlaubt: {exc}"
@@ -69,8 +73,8 @@ def add_account(
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> MailAccount:
-    _check_mail_host("IMAP-Host", data.imap_host, data.imap_port)
-    _check_mail_host("SMTP-Host", data.smtp_host, data.smtp_port)
+    _check_mail_host("IMAP-Host", data.imap_host, data.imap_port, user.id)
+    _check_mail_host("SMTP-Host", data.smtp_host, data.smtp_port, user.id)
     acc = MailAccount(
         id=allocate_id(session, MailAccount),
         user_id=user.id,
@@ -111,12 +115,14 @@ def update_account(
             "IMAP-Host",
             fields.get("imap_host", acc.imap_host),
             fields.get("imap_port", acc.imap_port),
+            acc.user_id,
         )
     if "smtp_host" in fields or "smtp_port" in fields:
         _check_mail_host(
             "SMTP-Host",
             fields.get("smtp_host", acc.smtp_host),
             fields.get("smtp_port", acc.smtp_port),
+            acc.user_id,
         )
     if password:  # leeres Passwort = Zugangsdaten nicht ändern
         acc.secret_enc = encrypt(password)

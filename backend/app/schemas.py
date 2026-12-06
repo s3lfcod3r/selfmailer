@@ -766,12 +766,15 @@ class PushConfigIn(BaseModel):
     ntfy_url: str = ""
     topic: str = ""
     enabled: bool = True
+    # None = unveraendert lassen (aeltere App/WebUI schicken das Feld nicht).
+    ntfy_details: bool | None = None
 
 
 class PushConfigOut(BaseModel):
     enabled: bool
     ntfy_url: str
     topic: str
+    ntfy_details: bool = False
 
 
 class FolderNotifyIn(BaseModel):
