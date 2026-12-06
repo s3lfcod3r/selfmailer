@@ -21,6 +21,8 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 - 🇩🇪 **Ersteinrichtung nur aus dem eigenen Netz**, außer `SELFMAILER_ADMIN_TOKEN` ist gesetzt; das Beispiel-Secret wird abgelehnt; keine Entwickler-CORS-Adressen mehr als Standard.
 - 🇬🇧 **ntfy: sender and subject only if you want**: new switch under Notifications. Existing setups keep showing them, new ones only send “New email”.
 - 🇩🇪 **ntfy: Absender und Betreff nur auf Wunsch**: neuer Schalter unter Benachrichtigungen. Bestehende Einrichtungen zeigen sie weiter, neue schicken nur „Neue E-Mail“.
+- 🇬🇧 **DOMPurify 3.5.1**: update for two advisories published today (affects only an option SelfMailer does not use).
+- 🇩🇪 **DOMPurify 3.5.1**: Update wegen zweier heute veröffentlichter Warnungen (betrifft nur eine Option, die SelfMailer nicht nutzt).
 - 📄 [RELEASE-1.99.2.txt](docs/RELEASE-1.99.2.txt)
 
 ## 1.99.1 · Server only (APK stays 1.98.2 · Build 136)

@@ -40,6 +40,9 @@ N6 ntfy: neuer Schalter ntfy_details. Ohne ihn nur "SelfMailer / Neue E-Mail".
    Migration setzt bestehende Einrichtungen auf 1 (Verhalten wie bisher), neue
    starten mit 0.
 
+DOMPurify 3.4.17 -> 3.5.1 (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j, betreffen nur
+SAFE_FOR_TEMPLATES, das SelfMailer nicht nutzt; npm audit hatte die CI gestoppt).
+
 Pruefung
 Backend 650 Tests gruen (neu: tests/test_sicherheit_1992.py, 24 Tests), ruff
 sauber; Frontend tsc, vite build und 57 Tests gruen.
