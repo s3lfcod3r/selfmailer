@@ -53,6 +53,9 @@ def _sqlite_pragmas(dbapi_conn, _record) -> None:
 # automatisches Hinzufügen über create_all). Tabelle -> [(Spalte, DDL-Typ)].
 _ADDITIVE_COLUMNS: dict[str, list[tuple[str, str]]] = {
     "devicetoken": [("session_id", "VARCHAR DEFAULT ''"), ("preview_key", "VARCHAR DEFAULT ''")],
+    # 1.99.2 (N6): Bestandszeilen bekommen 1 = Absender/Betreff wie bisher im
+    # ntfy-Push. Neue Einrichtungen starten ohne (Model-Default False).
+    "pushconfig": [("ntfy_details", "INTEGER DEFAULT 1")],
     "foldersync": [
         ("highest_modseq", "INTEGER DEFAULT 0"),
     ],

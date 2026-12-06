@@ -1,0 +1,45 @@
+SelfMailer 1.99.2 - Haertung nach der Sicherheitspruefung / 06.12.2026
+Nur Server (APK bleibt 1.98.2 / Build 136).
+
+Pruefung vom 05.12.2026: keine kritischen und keine hohen Funde, alle Punkte der
+Durchsichten vom Juli 2026 waren bereits behoben. Umgesetzt wurden die Punkte,
+die oeffentliche Installationen betreffen - so, dass sich im LAN/VPN nichts aendert.
+
+M1 Warnung bei HTTP von aussen
+   /api/v1/auth/status meldet insecure_remote, wenn die Anfrage per HTTP von einer
+   nicht-privaten Adresse kommt; die Anmeldeseite zeigt dann einen Warnhinweis
+   (12 Sprachen), das Log einmal je Stunde. Kein HTTPS-Zwang. Hinter einem Proxy
+   nur mit SELFMAILER_TRUSTED_PROXIES erkennbar - sonst lieber keine Warnung.
+
+M2 Heimnetz-Ziele nur fuer den Admin (SSRF ins LAN)
+   Neu: SELFMAILER_LAN_TARGETS = admin (Standard) | all | none, core/lan_policy.py.
+   Massgeblich ist der EIGENTUEMER des Kontos. Geprueft beim Speichern (Mailkonto,
+   auch vom Admin fuer andere Nutzer angelegt; ntfy-URL) und bei JEDER Verbindung
+   (IMAP, SMTP ueber resolve_pinned_host(block_private=...), CalDAV/CardDAV/ICS und
+   ntfy ueber dav.client.lan_scope). Loopback/Link-Local/Metadata bleiben wie
+   bisher immer gesperrt, DAV_BLOCK_PRIVATE wirkt unveraendert.
+   ACHTUNG fuer Mehrnutzer-Installationen: Nicht-Admins mit Mailserver im LAN
+   brauchen SELFMAILER_LAN_TARGETS=all, sonst schlaegt deren Abruf fehl.
+
+N1 Beispiel-Secret abgelehnt
+   backend/.env.example hatte einen 50 Zeichen langen Platzhalter, der die
+   Laengenpruefung bestand. Platzhalter geleert, bekannte Platzhalter-Woerter
+   werden beim Start abgelehnt.
+
+N2 Wachsende Wartezeit nach Fehlversuchen (core/ratelimit.py)
+   Nach 5 Fehlversuchen je Name+IP bzw. 50 je Name: 30 s, 60 s ... max. 15 Min,
+   Fenster 30 Min. Keine harte Sperre (sonst koennte jeder den Admin aussperren).
+   Laeuft vor der DB-Abfrage, auch fuer unbekannte Namen.
+
+N3 Ersteinrichtung ohne SELFMAILER_ADMIN_TOKEN nur aus dem eigenen Netz.
+
+N4 SELFMAILER_CORS_ORIGINS standardmaessig leer (WebUI im selben Container,
+   Vite-Devserver mit Proxy).
+
+N6 ntfy: neuer Schalter ntfy_details. Ohne ihn nur "SelfMailer / Neue E-Mail".
+   Migration setzt bestehende Einrichtungen auf 1 (Verhalten wie bisher), neue
+   starten mit 0.
+
+Pruefung
+Backend 650 Tests gruen (neu: tests/test_sicherheit_1992.py, 24 Tests), ruff
+sauber; Frontend tsc, vite build und 57 Tests gruen.

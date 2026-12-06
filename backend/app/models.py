@@ -526,6 +526,11 @@ class PushConfig(SQLModel, table=True):
     ntfy_url: str = ""                   # Basis-URL des ntfy-Servers (z. B. http://192.168.1.10:8095)
     topic: str = ""                      # geheimes Thema, auf das die App abonniert
     enabled: bool = False
+    # Absender + Betreff im ntfy-Push mitschicken? (seit 1.99.2, Durchsicht
+    # 2026-12-05 N6). ntfy ueberträgt Klartext; auf einem oeffentlichen Server
+    # mit erratbarem Thema koennten Fremde mitlesen. Neue Einrichtungen: aus
+    # (nur "Neue E-Mail"), bestehende behalten per Migration ihr Verhalten.
+    ntfy_details: bool = False
     created_at: dt.datetime = Field(default_factory=_now)
 
 

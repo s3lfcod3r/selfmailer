@@ -162,6 +162,9 @@ export const nl: Dict = {
   "login.adminToken": "Admin-token (indien ingesteld via env)",
   "login.submitSetup": "Account aanmaken",
   "login.submitLogin": "Aanmelden",
+  "login.insecureRemote": "Let op: deze verbinding is niet versleuteld (HTTP) en komt niet uit je eigen netwerk. Wachtwoord en e-mails kunnen worden meegelezen – stel HTTPS in.",
+  "notify.ntfyDetails": "Afzender en onderwerp in de melding tonen",
+  "notify.ntfyDetailsHint": "ntfy verstuurt platte tekst. Schakel dit alleen in als de ntfy-server van jou is of het onderwerp geheim is – anders staat er alleen „Nieuwe e-mail” in het bericht.",
 
   // Notes
   "notes.title": "Titel",

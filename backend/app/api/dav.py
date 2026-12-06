@@ -21,7 +21,8 @@ from ..core.crypto import decrypt, encrypt
 from ..core.db import get_session
 from ..core.ids import allocate_id
 from ..dav import client, google
-from ..dav.client import DavUrlError
+from ..core.lan_policy import private_blocked_for
+from ..dav.client import DavUrlError, lan_scope
 from ..dav.ical import parse_events
 from ..dav.vcard import parse_vcards
 from ..models import CalendarEvent, Contact, DavAccount, DavKind, User
@@ -60,10 +61,12 @@ def discover(
 ) -> list[dict]:
     """Findet die Kalender/Adressbücher eines Servers (Zugang wird NICHT gespeichert)."""
     try:
-        cols = client.discover_collections(
-            data.url, data.username, data.password,
-            want_contacts=data.kind == DavKind.carddav,
-        )
+        # Heimnetz-Ziele nur, wenn der Nutzer sie darf (1.99.2, M2).
+        with lan_scope(private_blocked_for(user.id)):
+            cols = client.discover_collections(
+                data.url, data.username, data.password,
+                want_contacts=data.kind == DavKind.carddav,
+            )
     except DavUrlError as exc:
         logger.warning("DAV-Discover SSRF-Block: %s", exc)
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ziel-URL nicht erlaubt")
@@ -342,10 +345,14 @@ def run_dav_sync(acc: DavAccount, session: Session) -> SyncResult:
             gcal_events = google.all_events(gcal_token(acc))
         elif acc.kind == DavKind.ics:
             # Einzelner iCal-Feed (z. B. Google secret .ics) — direkter GET.
-            text = client.fetch_ics(acc.url, acc.username, decrypt(acc.secret_enc))
+            # Heimnetz-Ziele nur fuer Eigentuemer, die sie duerfen (1.99.2, M2);
+            # gilt auch im Hintergrund-Abgleich.
+            with lan_scope(private_blocked_for(acc.user_id)):
+                text = client.fetch_ics(acc.url, acc.username, decrypt(acc.secret_enc))
             resources = [(acc.url, text)]
         else:
-            resources = client.fetch_collection(acc.url, acc.username, decrypt(acc.secret_enc))
+            with lan_scope(private_blocked_for(acc.user_id)):
+                resources = client.fetch_collection(acc.url, acc.username, decrypt(acc.secret_enc))
     except DavUrlError as exc:
         logger.warning("DAV-Sync konto=%s SSRF-Block: %s", acc.id, exc)
         acc.last_status = "Ziel-URL nicht erlaubt"

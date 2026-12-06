@@ -14,6 +14,8 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
     </div>
   );
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null);
+  // 1.99.2 (M1): Server meldet, dass die Seite unverschluesselt von AUSSEN kommt.
+  const [insecure, setInsecure] = useState(false);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -25,8 +27,8 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
   const [code, setCode] = useState("");
 
   useEffect(() => {
-    api.get<{ needs_setup: boolean }>("/auth/status")
-      .then((s) => setNeedsSetup(s.needs_setup))
+    api.get<{ needs_setup: boolean; insecure_remote?: boolean }>("/auth/status")
+      .then((s) => { setNeedsSetup(s.needs_setup); setInsecure(!!s.insecure_remote); })
       .catch(() => setNeedsSetup(false));
   }, []);
 
@@ -115,6 +117,7 @@ export function Login({ onAuthed }: { onAuthed: () => void }) {
         <p className="muted" style={{ margin: 0, fontSize: "0.88rem" }}>
           {needsSetup ? t("login.subSetup") : t("login.subLogin")}
         </p>
+        {insecure && <div className="err" role="alert">{t("login.insecureRemote")}</div>}
 
         <div className="stack">
           <label className="label">{t("login.userLabel")}</label>

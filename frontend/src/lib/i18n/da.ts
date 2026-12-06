@@ -162,6 +162,9 @@ export const da: Dict = {
   "login.adminToken": "Admin-token (hvis sat via env)",
   "login.submitSetup": "Opret konto",
   "login.submitLogin": "Log ind",
+  "login.insecureRemote": "Advarsel: forbindelsen er ukrypteret (HTTP) og kommer ikke fra dit eget netværk. Adgangskode og mails kan læses af andre – opsæt HTTPS.",
+  "notify.ntfyDetails": "Vis afsender og emne i notifikationen",
+  "notify.ntfyDetailsHint": "ntfy sender klartekst. Slå kun til, hvis ntfy-serveren er din egen eller emnet er hemmeligt – ellers står der kun “Ny e-mail”.",
 
   // Notes
   "notes.title": "Titel",

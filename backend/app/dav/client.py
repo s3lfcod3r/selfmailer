@@ -13,12 +13,31 @@ from __future__ import annotations
 
 import ipaddress
 import socket
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from urllib.parse import urljoin, urlparse
 from xml.etree import ElementTree as ET
 
 import httpx
 
 from ..core.config import get_settings
+
+# Heimnetz-Sperre fuer den laufenden Abruf (seit 1.99.2, core/lan_policy.py).
+# Die DAV-Funktionen unten rufen sich gegenseitig mehrfach auf; statt den Wert
+# durch jede Ebene zu reichen, setzt der Aufrufer ihn einmal per lan_scope().
+# Ohne Scope gilt nur SELFMAILER_DAV_BLOCK_PRIVATE (Verhalten bis 1.99.1).
+_lan_blocked: ContextVar[bool] = ContextVar("selfmailer_lan_blocked", default=False)
+
+
+@contextmanager
+def lan_scope(blocked: bool) -> Iterator[None]:
+    """Fuer alle Abrufe in diesem Block Heimnetz-Adressen sperren (oder nicht)."""
+    token = _lan_blocked.set(bool(blocked))
+    try:
+        yield
+    finally:
+        _lan_blocked.reset(token)
 
 _ALLOWED_SCHEMES = {"http", "https"}
 # RFC 6598 Shared Address Space (CGNAT, z. B. Tailscale 100.64.0.0/10) — von
@@ -62,7 +81,9 @@ def _ip_blocked(ip: ipaddress._BaseAddress, block_private: bool) -> bool:
     return False
 
 
-def _resolve_validated(url: str, *, prefer_ipv4: bool = False) -> tuple[str, str, int]:
+def _resolve_validated(
+    url: str, *, prefer_ipv4: bool = False, block_private: bool | None = None,
+) -> tuple[str, str, int]:
     """SSRF-Schutz + IP-Pinning-Vorbereitung. Prüft Schema und ALLE aufgelösten
     IPs gegen die Blockliste und gibt ``(pinned_ip, host, port)`` zurück.
 
@@ -73,7 +94,9 @@ def _resolve_validated(url: str, *, prefer_ipv4: bool = False) -> tuple[str, str
     liefern (DNS-Rebinding/TOCTOU).
     """
     _origin(url)
-    block_private = get_settings().dav_block_private
+    if block_private is None:
+        block_private = _lan_blocked.get()
+    block_private = bool(block_private) or get_settings().dav_block_private
     parsed = urlparse(url)
     if parsed.scheme not in _ALLOWED_SCHEMES:
         raise DavUrlError(f"Schema nicht erlaubt: {parsed.scheme or '(leer)'!r}")
@@ -89,6 +112,13 @@ def _resolve_validated(url: str, *, prefer_ipv4: bool = False) -> tuple[str, str
     for *_rest, sockaddr in infos:
         ip = ipaddress.ip_address(sockaddr[0])
         if _ip_blocked(ip, block_private):
+            if block_private and not _ip_blocked(ip, False):
+                # Nur wegen der Heimnetz-Sperre abgelehnt: dem Nutzer sagen,
+                # woran es liegt (sonst sucht er den Fehler beim Server).
+                raise DavUrlError(
+                    f"Adresse im Heimnetz nur fuer den Admin erlaubt: {host} → {ip} "
+                    "(Einstellung SELFMAILER_LAN_TARGETS)"
+                )
             raise DavUrlError(f"Interne/gesperrte Adresse blockiert: {host} → {ip}")
         if pinned is None or (prefer_ipv4 and ":" in pinned and ip.version == 4):
             pinned = sockaddr[0]
@@ -159,17 +189,18 @@ def post_pinned_form(url: str, data: dict[str, str], *, timeout: float | httpx.T
                                resolved=resolved)
 
 
-def validate_external_url(url: str) -> None:
+def validate_external_url(url: str, *, block_private: bool | None = None) -> None:
     """Öffentliche SSRF-Prüfung für beliebige user-konfigurierte Ziel-URLs.
 
     Wird neben DAV auch für den ntfy-Push genutzt. Blockt immer
-    loopback/link-local/Cloud-Metadata; private LAN-Ziele nur bei
-    ``SELFMAILER_DAV_BLOCK_PRIVATE=true``. Raises ``DavUrlError``.
+    loopback/link-local/Cloud-Metadata; private LAN-Ziele bei
+    ``SELFMAILER_DAV_BLOCK_PRIVATE=true``, bei ``block_private=True`` bzw.
+    innerhalb von ``lan_scope(True)`` (core/lan_policy.py). Raises ``DavUrlError``.
     """
-    _validate_dav_url(url)
+    _resolve_validated(url, block_private=block_private)
 
 
-def resolve_pinned_host(host: str, port: int) -> str:
+def resolve_pinned_host(host: str, port: int, *, block_private: bool | None = None) -> str:
     """Hostnamen prüfen und die IP zurückgeben, zu der verbunden werden darf.
 
     Durchsicht 2026-09-27, Befund 10: IMAP/SMTP prüften den Hostnamen beim
@@ -188,7 +219,9 @@ def resolve_pinned_host(host: str, port: int) -> str:
     # Docker-Bridge-Netze haben meist kein IPv6. Ohne Pinning probierte
     # create_connection alle Adressen durch; mit Pinning zaehlt nur eine.
     # Deshalb aus den GEPRUEFTEN Adressen eine IPv4 bevorzugen.
-    ip, _host, _port = _resolve_validated(f"http://{huelle}:{int(port)}/", prefer_ipv4=True)
+    ip, _host, _port = _resolve_validated(
+        f"http://{huelle}:{int(port)}/", prefer_ipv4=True, block_private=block_private,
+    )
     return ip
 
 
