@@ -172,6 +172,30 @@ def _to_google_body(ev: dict[str, Any]) -> dict[str, Any]:
     return body
 
 
+def _to_patch_body(ev: dict[str, Any]) -> dict[str, Any]:
+    """Wie ``_to_google_body``, aber für PATCH: setzt das jeweils NICHT genutzte
+    Zeitfeld (``date`` bzw. ``dateTime``/``timeZone``) explizit auf ``None``.
+
+    Google führt ein PATCH als *Merge* aus. Schickt man für einen bisher
+    getakteten Termin nur ``start.date`` (Umstellung auf ganztägig), behielte er
+    zusätzlich das alte ``start.dateTime`` → ``start`` hätte dann ``date`` UND
+    ``dateTime``, und Google lehnt mit „Invalid start time" (HTTP 400) ab.
+    ``None`` löscht das Gegenfeld beim Merge. Für ``events.insert`` nicht nötig
+    (dort gibt es keine Altwerte), daher nur hier.
+    """
+    body = _to_google_body(ev)
+    for key in ("start", "end"):
+        slot = body.get(key)
+        if not isinstance(slot, dict):
+            continue
+        if "date" in slot:
+            slot["dateTime"] = None
+            slot["timeZone"] = None
+        elif "dateTime" in slot:
+            slot["date"] = None
+    return body
+
+
 def _iso_z(d: dt.datetime) -> str:
     """naive (UTC) datetime → ISO-8601 mit ``Z``."""
     base = d.replace(tzinfo=None) if d.tzinfo else d
@@ -198,7 +222,7 @@ def patch_event(
     base = _EVENTS_URL.format(cal=urllib.parse.quote(calendar_id, safe=""))
     url = f"{base}/{urllib.parse.quote(event_id, safe='')}"
     with _http(client) as http:
-        r = http.patch(url, headers=headers, json=_to_google_body(ev))
+        r = http.patch(url, headers=headers, json=_to_patch_body(ev))
         r.raise_for_status()
 
 
