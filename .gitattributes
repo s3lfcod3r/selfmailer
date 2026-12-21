@@ -3,3 +3,44 @@
 # geaenderte Zeilen fuer ein einziges Paket-Update.
 frontend/package-lock.json text eol=lf
 backend/requirements.lock text eol=lf
+
+# Zeilenenden: im Repository immer LF, beim Auschecken nie CRLF.
+* text=auto eol=lf
+
+# Shell-Skripte muessen LF behalten (laufen in Linux-Containern).
+*.sh text eol=lf
+
+# Text, der LF behalten soll
+*.py    text eol=lf
+*.js    text eol=lf
+*.mjs   text eol=lf
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.css   text eol=lf
+*.html  text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
+*.txt   text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.toml  text eol=lf
+*.cfg   text eol=lf
+*.ini   text eol=lf
+*.example text eol=lf
+Dockerfile        text eol=lf
+Makefile          text eol=lf
+LICENSE           text eol=lf
+
+# Binaerdateien: nie anfassen
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.ico   binary
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary
+*.zip   binary
+*.apk   binary
+*.sha256 binary
+*.pdf   binary
