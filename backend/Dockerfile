@@ -14,7 +14,15 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- Stage 2: Backend + gebautes Frontend ---
-FROM python:3.13-slim@sha256:e48f59cdba69a3cbd9ed2cf0f348d90d45a8d350d98134cf1070bc106ee9ed90 AS runtime
+# Digest aktualisiert 2026-12-21 (Image-Scan: glibc/openssl-Patch-Updates in
+# Debian 13 stecken erst in neueren Slim-Releases). Dependabot pfaegt das weiter.
+FROM python:3.13-slim@sha256:493c6c74ffc9a9c235ac232846b1fef2820e08dcdf3ac3218b31a9ca074ff66d AS runtime
+# OS-Pakete auf den aktuellen Debian-13-Patch-Stand bringen (Image-Scan-Befund
+# 2026-12-21): glibc, openssl u.a. HIGH-Fixes. Listen danach loeschen, damit
+# das Image klein bleibt und der Scan keine Paketquelle mehr sieht.
+RUN apt-get update \
+    && apt-get upgrade -y \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 SELFMAILER_DB_PATH=/data/selfmailer.db
 COPY backend/requirements.lock ./
