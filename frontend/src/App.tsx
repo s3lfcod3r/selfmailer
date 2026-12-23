@@ -7,6 +7,7 @@ import { Login } from "./pages/Login";
 import { Mail } from "./pages/Mail";
 import { Wordmark } from "./components/Wordmark";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { Modal } from "./components/Modal";
 
 // Lazy-Import mit Selbstheilung: schlägt das Laden eines Chunks fehl — typisch
 // direkt NACH einem Deploy, wenn die alten Chunk-Hashes nicht mehr existieren und
@@ -515,15 +516,15 @@ export function App() {
       )}
 
       {pwOpen && (
-        <div className="modal-backdrop" onClick={() => setPwOpen(false)}>
-          <form className="modal card stack" onClick={(e) => e.stopPropagation()} onSubmit={changePw}>
+        <Modal label={t("user.changePassword")} onClose={() => setPwOpen(false)}>
+          <form className="modal card stack" onSubmit={changePw}>
             <div className="topbar">
               <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{t("user.changePassword")}</h2>
               <button type="button" className="ghost" onClick={() => setPwOpen(false)}>✕</button>
             </div>
             <div className="stack">
               <label className="label">{t("pw.current")}</label>
-              <input type="password" value={pwCur} onChange={(e) => setPwCur(e.target.value)} autoFocus required />
+              <input type="password" value={pwCur} onChange={(e) => setPwCur(e.target.value)} autoFocus required data-modal-focus />
             </div>
             <div className="stack">
               <label className="label">{t("pw.new")}</label>
@@ -537,7 +538,7 @@ export function App() {
               <button className="primary" disabled={pwBusy}>{pwBusy ? "…" : t("pw.save")}</button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
 
       <DialogHost />

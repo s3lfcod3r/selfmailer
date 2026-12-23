@@ -1,7 +1,7 @@
 import { lazy, Suspense, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, ApiError, copyText, download, downloadAttachment, type Account, type MsgHeader, type MsgDetail, type AuthInfo, type TransferResult, type FolderCount, type SearchResult, type MailLabel, type ScheduledMail, type ContactAvatar } from "../lib/api";
 import { useLang } from "../lib/i18n";
-import { promptDialog } from "../lib/dialog";
+import { promptDialog, confirmDialog } from "../lib/dialog";
 import { buildFolderTree, specialKind, SPECIAL_ICON, type FolderNode } from "../lib/folders";
 import { Compose, emptyDraft, replyDraft, forwardDraft, parseDraftBody, type Draft } from "../components/Compose";
 import { parseAddr, prettyDate, listDate, hasRemoteContent, buildSrcDoc, buildPrintBody, printCsp, fmtSize, avatarFor, trimQuotedHtml, trimQuotedText, MAIL_SANDBOX, MAIL_SANDBOX_PRINT } from "../lib/mailview";
@@ -2115,9 +2115,12 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
   // Anhang laden — mit Virenscan (Einstellungen → Sicherheit): ist der Scanner
   // gerade nicht erreichbar, nur nach Rückfrage ungeprüft. Ein Virusfund (403)
   // kommt als Fehlermeldung zurück und lässt sich nicht übergehen.
-  function attDownload(path: string) {
-    downloadAttachment(path, (reason) => window.confirm(`${reason}\n\n${t("mail.scanUnavailable")}`))
-      .catch((e) => setErr((e as Error).message));
+  async function attDownload(path: string) {
+    try {
+      await downloadAttachment(path, async (reason) => await confirmDialog(`${reason}\n\n${t("mail.scanUnavailable")}`));
+    } catch (e) {
+      setErr((e as Error).message);
+    }
   }
   function infected(msg: MsgDetail, index: number) {
     return (msg.virus ?? []).find((v) => v.index === index && v.status === "infected");
@@ -2127,7 +2130,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     const u = msg.unsubscribe;
     if (!u?.available || activeId == null) return;
     const text = t("mail.unsubConfirm", { host: u.host }) + (u.verified ? "" : `\n\n${t("mail.unsubUnverified")}`);
-    if (!window.confirm(text)) return;
+    if (!(await confirmDialog(text))) return;
     setUnsubState((s) => ({ ...s, [msg.uid]: "busy" }));
     try {
       const r = await api.post<{ ok: boolean; status: number }>(

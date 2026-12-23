@@ -95,11 +95,11 @@ export async function download(path: string): Promise<void> {
 // Anhang laden mit Virenscan (Einstellungen → Sicherheit): ist der Scanner gerade
 // nicht erreichbar (503), nur nach ausdrücklicher Rückfrage ungeprüft laden.
 // Ein gefundener Virus (403) lässt sich nicht übergehen.
-export async function downloadAttachment(path: string, confirmUnchecked: (reason: string) => boolean): Promise<void> {
+export async function downloadAttachment(path: string, confirmUnchecked: (reason: string) => Promise<boolean>): Promise<void> {
   try {
     await download(path);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 503 && confirmUnchecked(e.message)) {
+    if (e instanceof ApiError && e.status === 503 && await confirmUnchecked(e.message)) {
       await download(path + (path.includes("?") ? "&" : "?") + "ungeprueft=true");
       return;
     }

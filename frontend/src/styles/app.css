@@ -937,7 +937,7 @@ dialog.accessible-modal > .modal { min-width: 0; max-width: 100%; }
   color: var(--self-text-3);
 }
 .md-search input { border: none; background: transparent; padding: 0.2rem 0; flex: 1; }
-.md-search input:focus { outline: none; box-shadow: none; }
+.md-search input:focus { outline: none; }
 .md-scroll { flex: 1; overflow-y: auto; min-height: 0; }
 
 .md-item {
@@ -989,7 +989,7 @@ dialog.accessible-modal > .modal { min-width: 0; max-width: 100%; }
   font-size: 1.15rem; font-weight: 700; border: none; background: transparent;
   padding: 0.2rem 0; flex: 1;
 }
-.md-title-input:focus { outline: none; box-shadow: none; border-bottom: 1px solid var(--self-teal); }
+.md-title-input:focus { outline: none; border-bottom: 1px solid var(--self-teal); }
 .md-body-input {
   flex: 1; min-height: 50vh; resize: vertical; line-height: 1.55;
   font-family: inherit; font-size: 0.95rem;
