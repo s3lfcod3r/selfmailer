@@ -515,4 +515,10 @@ export const el: Dict = {
   "vacation.saved": "Αποθηκεύτηκε.",
   "cal.colorsToggle": "Εμφάνιση χρωμάτων ημερολογίου",
   "notes.search": "Αναζήτηση σημειώσεων…",
+  "globalSearch.title": "Παγκόσμια αναζήτηση",
+  "globalSearch.placeholder": "Αναζήτηση σε όλους τους λογαριασμούς και φακέλους…",
+  "globalSearch.noResults": "Δεν βρέθηκαν αποτελέσματα.",
+  "globalSearch.found": "Βρέθηκαν {count} μήνυμα(τα)",
+  "globalSearch.hint": "Πατήστε Ctrl+K για να ανοίξετε την παγκόσμια αναζήτηση.",
+  "common.close": "Κλείσιμο",
 };

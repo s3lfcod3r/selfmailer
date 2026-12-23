@@ -515,4 +515,10 @@ export const pl: Dict = {
   "vacation.saved": "Zapisano.",
   "cal.colorsToggle": "Pokaż kolory kalendarzy",
   "notes.search": "Szukaj w notatkach…",
+  "globalSearch.title": "Wyszukiwanie globalne",
+  "globalSearch.placeholder": "Szukaj we wszystkich kontach i folderach…",
+  "globalSearch.noResults": "Nie znaleziono wyników.",
+  "globalSearch.found": "Znaleziono {count} wiadomo(ści)",
+  "globalSearch.hint": "Naciśnij Ctrl+K, aby otworzyć globalne wyszukiwanie.",
+  "common.close": "Zamknij",
 };

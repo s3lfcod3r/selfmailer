@@ -515,4 +515,10 @@ export const cs: Dict = {
   "vacation.saved": "Uloženo.",
   "cal.colorsToggle": "Zobrazit barvy kalendářů",
   "notes.search": "Hledat v poznámkách…",
+  "globalSearch.title": "Globální vyhledávání",
+  "globalSearch.placeholder": "Hledat ve všech účtech a složkách…",
+  "globalSearch.noResults": "Nebyly nalezeny žádné výsledky.",
+  "globalSearch.found": "Nalezeno {count} zprá(vy)",
+  "globalSearch.hint": "Stiskněte Ctrl+K pro otevření globálního vyhledávání.",
+  "common.close": "Zavřít",
 };

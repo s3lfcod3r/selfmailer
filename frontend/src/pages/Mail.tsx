@@ -12,6 +12,7 @@ import { useMenuDismiss } from "../lib/useMenuDismiss";
 import { RequestCache } from "../lib/requestCache";
 import { SyncBackoff } from "../lib/syncBackoff";
 import { ShortcutHelp } from "../components/ShortcutHelp";
+import { GlobalSearch } from "../components/GlobalSearch";
 const MailCleanup = lazy(() => import("../components/MailCleanup").then(m => ({ default: m.MailCleanup })));
 
 type Sel = { acc: number; folder: string };
@@ -365,6 +366,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     });
   }
   const [open, setOpen] = useState<MsgDetail | null>(null);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [opening, setOpening] = useState(false); // Body wird geladen → sofort Ladeanzeige
   // Geöffnete Konversation (Thread-Lesebereich). Hat Vorrang vor `open`: ist ein
   // Thread offen, zeigt die Lesespalte den gestapelten Verlauf statt einer Einzelmail.
@@ -1592,6 +1594,8 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
       if (e.key === "Escape") el?.blur();                // Esc verlässt Suchfeld
       return;
     }
+    // Ctrl+K: Globale Suche öffnen (vor der General-Filter, da wir Ctrl erlauben)
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") { e.preventDefault(); setGlobalSearchOpen(true); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key;
     if (k === "/") { e.preventDefault(); document.getElementById("global-search")?.focus(); return; }
@@ -2998,6 +3002,12 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
         </div>
       )}
       <ShortcutHelp />
+      {globalSearchOpen && (
+        <GlobalSearch
+          accounts={accounts}
+          onClose={() => setGlobalSearchOpen(false)}
+        />
+      )}
     </div>
   );
 }

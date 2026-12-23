@@ -515,4 +515,10 @@ export const nl: Dict = {
   "vacation.saved": "Opgeslagen.",
   "cal.colorsToggle": "Agendakleuren tonen",
   "notes.search": "Notities doorzoeken…",
+  "globalSearch.title": "Globaal zoeken",
+  "globalSearch.placeholder": "Zoek in alle accounts en mappen…",
+  "globalSearch.noResults": "Geen resultaten gevonden.",
+  "globalSearch.found": "{count} bericht(berichten) gevonden",
+  "globalSearch.hint": "Druk op Ctrl+K om de globale zoekopdracht te openen.",
+  "common.close": "Sluiten",
 };
