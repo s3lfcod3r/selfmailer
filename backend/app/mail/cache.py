@@ -708,29 +708,32 @@ def update_keyword(session: Session, account_id: int, folder: str, uid: str, key
     session.commit()
 
 
-def update_keyword_bulk(session: Session, account_id: int, folder: str, uids: list[str], keyword: str, on: bool, *, uidvalidity: int | None = None) -> None:
-    """Cache-Keywords (Labels) für mehrere Mails nachziehen (Batch-Operation)."""
-    if not uids:
-        return
-    rows = session.exec(
-        select(CachedMessage).where(
-            CachedMessage.account_id == account_id,
-            CachedMessage.folder == folder,
-            CachedMessage.uid.in_(uids),
-        )
-    ).all()
-    for row in rows:
-        if uidvalidity is not None and row.uidvalidity != uidvalidity:
-            continue
-        kws = [k for k in row.keywords.split() if k]
-        if on and keyword not in kws:
-            kws.append(keyword)
-        elif not on and keyword in kws:
-            kws = [k for k in kws if k != keyword]
-        session.execute(update(CachedMessage).where(
-            CachedMessage.account_id == account_id, CachedMessage.folder == folder,
-            CachedMessage.uid == row.uid, CachedMessage.uidvalidity == row.uidvalidity,
-        ).values(keywords=" ".join(kws)).execution_options(synchronize_session=False))
+def update_keyword_bulk(
+    session: Session, account_id: int, folder: str, uids: list[str], keyword: str, on: bool,
+    *, uidvalidity: int | None = None,
+) -> None:
+    """Cache-Keywords (Labels) für mehrere Mails nachziehen (Batch-Operation).
+
+    Gechunkt wie set_flags_bulk (SQLite-Variablenlimit). Liest nur die nötigen
+    Spalten - die ganze Zeile würde den verschlüsselten Volltext mit entschlüsseln."""
+    uids = [u for u in uids if u]
+    for i in range(0, len(uids), 500):
+        rows = session.exec(
+            select(CachedMessage.id, CachedMessage.keywords).where(
+                CachedMessage.account_id == account_id,
+                CachedMessage.folder == folder,
+                CachedMessage.uid.in_(uids[i:i + 500]),
+                CachedMessage.uidvalidity == uidvalidity if uidvalidity is not None else True,
+            )
+        ).all()
+        for row_id, keywords in rows:
+            kws = [k for k in keywords.split() if k != keyword]
+            if on:
+                kws.append(keyword)
+            session.execute(
+                update(CachedMessage).where(CachedMessage.id == row_id)
+                .values(keywords=" ".join(kws)).execution_options(synchronize_session=False)
+            )
     session.commit()
 
 

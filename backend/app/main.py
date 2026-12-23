@@ -216,16 +216,20 @@ async def csrf_guard(request: Request, call_next):
 # die App NICHT bricht:
 #  - default/script/connect 'self' (gehashte Vite-Assets + eigene API, same-origin);
 #  - style-src 'unsafe-inline' (React setzt Inline-Styles; Vite kann Style-Tags injizieren);
-#  - img/font data: (Icons/Inline-Bilder); externe Bilder nur in der Mail-Vorschau (sandboxed iframe mit eigener CSP);
+#  - img 'self' data: cid: https: (Icons/Inline-Bilder + cid: aus Mails; https:
+#    nur fuer externe Bilder NACH der Freigabe in der Mail-Vorschau, kein http:);
 #  - frame-src 'self' + frame-ancestors 'none' (Clickjacking-Schutz, ergänzt X-Frame-Options);
 #  - object-src 'none', base-uri 'self'.
-# Die Mail-Vorschau selbst ist ein sandboxed srcdoc-iframe mit EIGENER, strengerer
-# CSP im srcdoc — die hier gesetzte Header-CSP betrifft sie nicht.
+# Die Mail-Vorschau selbst ist ein sandboxed srcdoc-iframe. Ein srcdoc-iframe erbt
+# die CSP der Hauptseite — die hier gesetzte Header-CSP GILT also auch dort.
+# Blockiert wird externe Inhaltsladung vor der Freigabe durch _CSP_BLOCK im srcdoc
+# selbst (frontend/src/lib/mailview.ts): bis der Nutzer „Bilder anzeigen“ geklickt
+# hat, laedt die Vorschau gar nichts Externes.
 _APP_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: cid:; "
+    "img-src 'self' data: cid: https:; "
     "font-src 'self' data:; "
     "connect-src 'self'; "
     "frame-src 'self'; "
@@ -238,8 +242,9 @@ _APP_CSP = (
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
     """Setzt defensive Response-Header. Die App-Shell bekommt eine bewusst
-    nachsichtige CSP (siehe _APP_CSP); die Mail-Vorschau nutzt ein sandboxed
-    srcdoc-iframe mit eigener, strengerer CSP im srcdoc.
+    nachsichtige CSP (siehe _APP_CSP); die Mail-Vorschau ist ein srcdoc-iframe,
+    das die Header-CSP ERBT und zusaetzlich eine strengere srcdoc-CSP setzt
+    (blockt externe Bilder bis zur Freigabe).
 
     HSTS nur auf Wunsch (SELFMAILER_HSTS_MAX_AGE > 0) und nur auf HTTPS-
     Antworten: http-Zugriff im LAN soll moeglich bleiben. Das Schema stimmt

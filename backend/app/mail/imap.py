@@ -1252,28 +1252,42 @@ def set_keyword(
 def set_keyword_many(
     account: MailAccount, password: str, uids: list[str], folder: str, keyword: str, on: bool,
     *, uidvalidity: int | None = None,
-) -> int:
+) -> list[str]:
     """Setzt/entfernt ein IMAP-Keyword (Label) für mehrere Nachrichten in EINER Session.
-    Liefert die Anzahl erfolgreich verarbeiteter Mails."""
+
+    Liefert die UIDs, bei denen der Server zugestimmt hat. Lehnt er ab (z. B. keine
+    Keywords erlaubt), fehlen sie in der Liste - der Aufrufer muss das melden."""
+    uids = [u for u in uids if u]
     if not keyword or not uids:
-        return 0
-    count = 0
+        return []
+    done: list[str] = []
     try:
         with _mailbox(account, password, folder=folder, op="set_keyword_many") as box:
             if uidvalidity is not None:
                 mailbox_generation(box, folder, uidvalidity)
-            for uid in uids:
+            for i in range(0, len(uids), _STORE_CHUNK):
+                chunk = uids[i:i + _STORE_CHUNK]
                 try:
-                    _store_flags(box, uid, keyword, on)
-                    count += 1
-                except Exception:  # noqa: BLE001 - Einzelne UID darf nicht alles kippen
-                    pass
-        return count
+                    _store_flags(box, chunk, keyword, on)
+                except Exception:  # noqa: BLE001 - Teilerfolg: was bestaetigt ist, zaehlt
+                    raise BatchLabelTeilerfolg(done) from None
+                done.extend(chunk)
     except HTTPException:
         raise
-    except Exception as exc:  # noqa: BLE001
+    except BatchLabelTeilerfolg:
+        raise
+    except Exception as exc:  # noqa: BLE001 - z. B. Server ohne eigene Keywords
         _log_imap_problem("Keyword %r Batch fehlgeschlagen (account_id=%s)", keyword, account.id, exc=exc)
-        return 0
+    return done
+
+
+class BatchLabelTeilerfolg(Exception):
+    """Ein Chunk wurde abgelehnt; die Eigenschaft ``done`` traegt die UIDs,
+    bei denen der Server vorher zugestimmt hat (Teil-Erfolg)."""
+
+    def __init__(self, done: list[str]):
+        super().__init__("Batch-Label nur teilweise erfolgreich")
+        self.done = done
 
 
 # Suchfelder, deren Wert Umlaute enthalten darf -> IMAP-Suchschluessel.

@@ -330,3 +330,52 @@ test('prefetch is limited to three headers and deduplicates identical attempts',
   assert.equal(requests[0].uids.length, 3);
   assert.equal(requests[0].uidvalidity, 101);
 });
+
+// --- Batch-Labels (1.100.0) ---
+function labelHarness(post) {
+  const state = { err: '', calls: [], reloads: 0, open: { uid: '2', labels: [] }, selected: null,
+    messages: [{ uid: '1', labels: ['wichtig'] }, { uid: '2' }, { uid: '3', labels: ['privat'] }] };
+  const env = {
+    activeId: 1, folder: 'INBOX', folderGeneration: 77, selected: new Set(['1', '2']), Set,
+    selRef: { current: { acc: 1, folder: 'INBOX' } },
+    apply2: original(page, 'apply2', {}),
+    setMessages: f => { state.messages = f(state.messages); }, setOpen: f => { state.open = f(state.open); },
+    setSelected: v => { state.selected = v; }, setSelectAllFolder: () => {},
+    setErr: v => { state.err = v; },
+    reload: () => { state.reloads++; env.setErr(''); },   // wie im Original: leert die Fehlerzeile
+    api: { post: (url, body) => { state.calls.push({ url, body }); return post(); } },
+  };
+  return { env, state, run: original(page, 'setLabelBatch', env) };
+}
+
+test('batch label sends one request and never duplicates an existing label', async () => {
+  const { state, run } = labelHarness(() => Promise.resolve({ ok: true }));
+  await run('wichtig', true);
+  assert.equal(state.calls.length, 1);
+  assert.equal(state.calls[0].url, '/mail/1/messages/batch-label');
+  assert.equal(JSON.stringify(state.calls[0].body),
+    JSON.stringify({ folder: 'INBOX', uids: ['1', '2'], uidvalidity: 77, keyword: 'wichtig', on: true }));
+  assert.equal(JSON.stringify(state.messages.map(m => m.labels)), '[["wichtig"],["wichtig"],["privat"]]');
+  assert.equal(JSON.stringify(state.open.labels), '["wichtig"]');
+  assert.equal(state.err, '');
+});
+
+test('failed batch label reloads the list and keeps the error visible', async () => {
+  const { env, state, run } = labelHarness(() => Promise.reject(new Error('abgelehnt')));
+  await run('wichtig', true);
+  assert.equal(state.reloads, 1);
+  assert.equal(state.err, 'abgelehnt');
+  env.selRef.current = { acc: 2, folder: 'INBOX' };       // inzwischen anderes Konto offen
+  await run('wichtig', true);
+  assert.equal(state.reloads, 1);
+});
+
+test('every shortcut text exists in all 12 languages', () => {
+  const help = fs.readFileSync(path.join(root, 'src/components/ShortcutHelp.tsx'), 'utf8');
+  const keys = [...new Set(help.match(/shortcuts\.[A-Za-z]+/g))];
+  assert.equal(keys.length, 16);
+  for (const lang of ['de', 'en', 'fr', 'es', 'it', 'nl', 'pl', 'pt', 'sv', 'da', 'cs', 'el']) {
+    const dict = fs.readFileSync(path.join(root, `src/lib/i18n/${lang}.ts`), 'utf8');
+    for (const key of keys) assert.ok(dict.includes(`"${key}": "`), `${lang}: ${key}`);
+  }
+});

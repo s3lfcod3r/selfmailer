@@ -611,10 +611,11 @@ def search(
     sucht, findet sie nur so. Der Preis ist Wartezeit — deshalb hat die Suche im
     Backend eine Zeitgrenze und meldet dem Client, wenn sie abbrechen musste.
     """
-    # Rate-Limit: 10 Suchen pro Minute pro User (IMAP ist teuer)
-    check_rate_limit(f"mail-search:{user.id}", limit=10, window_s=60)
-    
     acc = _account(account_id, user, session)
+    # Rate-Limit: 30 Suchen pro Minute je Nutzer UND Konto. Die Strg+K-Suche
+    # fragt jedes Konto einzeln ab; ein globales Limit wuerde die Suche ueber
+    # alle Konten ausbremsen (Befund 1.100.0).
+    check_rate_limit(f"mail-search:{user.id}:{account_id}", limit=30, window_s=60)
     _reject_ctrl(q, folder, from_, to, subject, keyword)
     if keyword:
         _valid_keyword(keyword)
@@ -691,10 +692,11 @@ def sync_messages(
     session: Session = Depends(get_session),
 ) -> dict:
     """Delta-Sync: holt neue Mails in den Cache, entfernt gelöschte, gleicht Flags
-    # Rate-Limit: 20 Syncs pro Minute pro User
-    check_rate_limit(f"mail-sync:{user.id}", limit=20, window_s=60)
     ab. Das Frontend ruft das im Hintergrund auf, nachdem es den Cache gezeigt hat."""
     acc = _account(account_id, user, session)
+    # Rate-Limit: 60 Syncs pro Minute je Nutzer und Konto (jeder Ordnerklick
+    # löst einen Abgleich aus) (Befund 1.100.0).
+    check_rate_limit(f"mail-sync:{user.id}:{acc.id}", limit=60, window_s=60)
     try:
         return cache_mod.sync_folder(
             session, acc, _account_secret(acc), folder, lock_timeout=_UI_LOCK_TIMEOUT, op="sync-ui"
@@ -725,8 +727,6 @@ def migrate_account(
     """Migriert Mails aus diesem Quellkonto (z. B. Synology) in die uebrigen
     Konten des Users — pro Mail anhand des Empfängers ins passende Postfach.
     dry_run=True (Default) zeigt nur die Vorschau, schreibt nichts.
-    # Rate-Limit: 5 Migrationen pro 5 Minuten pro User (sehr teuer)
-    check_rate_limit(f"mail-migrate:{user.id}", limit=5, window_s=300)
 
     ``background=true`` führt die (u. U. minutenlange) Migration in einem
     Hintergrund-Job aus und liefert sofort ``{job_id}`` (fire-and-forget; der
@@ -735,6 +735,9 @@ def migrate_account(
     source = _account(account_id, user, session)
     dest = _account(data.dest_account_id, user, session)  # prüft Eigentümer
     _reject_ctrl(data.target_prefix)  # CRLF-Schutz für den Ziel-Ordnerpräfix
+    # Rate-Limit: 10 Migrationen pro 5 Minuten pro Nutzer (sehr teuer;
+    # Vorschau und Lauf zählen beide) (Befund 1.100.0).
+    check_rate_limit(f"mail-migrate:{user.id}", limit=10, window_s=300)
     if dest.id == source.id:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Quelle und Ziel sind identisch")
     src_pw = _account_secret(source)
@@ -770,14 +773,14 @@ def transfer(
     """Kopiert/verschiebt einzelne Mails oder einen ganzen Ordner aus diesem Konto
     in den Ordner eines ANDEREN Kontos des Users.
 
-    # Rate-Limit: 10 Transfers pro Minute pro User
-    check_rate_limit(f"mail-transfer:{user.id}", limit=10, window_s=60)
     ``background=true`` führt einen ganzen Ordner-Transfer als Hintergrund-Job aus
     und liefert sofort ``{job_id}`` (fire-and-forget); ohne den Parameter bleibt es
     synchron (Alt-Verhalten)."""
     source = _account(account_id, user, session)
     dest = _account(data.dest_account_id, user, session)
     _reject_ctrl(data.source_folder, data.dest_folder)  # CRLF-Schutz für Quell-/Zielordner
+    # Rate-Limit: 10 Transfers pro Minute pro Nutzer (Befund 1.100.0).
+    check_rate_limit(f"mail-transfer:{user.id}", limit=10, window_s=60)
     src_pw = _account_secret(source)
     dst_pw = _account_secret(dest)
     generation = _generation_args(session, source.id, data.source_folder, data.uidvalidity, write=True) if data.uids else {}
@@ -1100,22 +1103,50 @@ def set_label_batch(
     _valid_keyword(data.keyword)
     _reject_ctrl(data.folder)
     generation = _generation_args(session, account_id, data.folder, data.uidvalidity, write=True) if data.uids else {}
+    asked = [u for u in data.uids if u]
     try:
-        n = imap_mod.set_keyword_many(
+        done = imap_mod.set_keyword_many(
             acc, _account_secret(acc), data.uids, data.folder, data.keyword, data.on,
             **generation,
+        )
+    except imap_mod.BatchLabelTeilerfolg as exc:
+        # Teil-Erfolg: die bestaetigten UIDs in den Cache schreiben (der Server
+        # hat sie wirklich), dann melden, dass nicht alle geklappt haben.
+        if exc.done:
+            try:
+                cache_mod.update_keyword_bulk(session, account_id, data.folder, exc.done, data.keyword, data.on, **generation)
+            except Exception:  # noqa: BLE001 - Cache-Pflege darf die Aktion nie kippen
+                pass
+        logger.warning(
+            "Batch-Label nur teilweise bestaetigt (account_id=%s, bestaetigt=%s/%s)",
+            account_id, len(exc.done), len(asked),
+        )
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Label konnte fuer {len(exc.done)} von {len(asked)} Mails nicht gesetzt werden",
         )
     except HTTPException:
         raise
     except Exception:  # noqa: BLE001
         logger.warning("Batch-Label fehlgeschlagen (account_id=%s)", account_id, exc_info=True)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Label konnte nicht gesetzt werden")
-    try:
-        cache_mod.update_keyword_bulk(session, account_id, data.folder, data.uids, data.keyword, data.on, **generation)
-    except Exception:  # noqa: BLE001 - Cache-Pflege darf die Aktion nie kippen
-        pass
+    # Kompletter Misserfolg (z. B. Verbindung weg): nichts cachens, melden.
+    if len(done) < len(asked):
+        logger.warning(
+            "Batch-Label unvollstaendig (account_id=%s, bestaetigt=%s/%s)",
+            account_id, len(done), len(asked),
+        )
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            f"Label konnte fuer {len(done)} von {len(asked)} Mails nicht gesetzt werden",
+        )
+    if done:
+        try:
+            cache_mod.update_keyword_bulk(session, account_id, data.folder, done, data.keyword, data.on, **generation)
+        except Exception:  # noqa: BLE001 - Cache-Pflege darf die Aktion nie kippen
+            pass
     bus.publish(user.id, {"type": "mail", "account_id": account_id, "folder": data.folder})
-    return {"ok": True, "count": n}
+    return {"ok": True, "count": len(done)}
 
 
 @router.post("/{account_id}/messages/{uid}/move")
