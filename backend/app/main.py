@@ -216,7 +216,7 @@ async def csrf_guard(request: Request, call_next):
 # die App NICHT bricht:
 #  - default/script/connect 'self' (gehashte Vite-Assets + eigene API, same-origin);
 #  - style-src 'unsafe-inline' (React setzt Inline-Styles; Vite kann Style-Tags injizieren);
-#  - img/font data: (Icons/Inline-Bilder), img auch https: (externe Bilder nach Freigabe);
+#  - img/font data: (Icons/Inline-Bilder); externe Bilder nur in der Mail-Vorschau (sandboxed iframe mit eigener CSP);
 #  - frame-src 'self' + frame-ancestors 'none' (Clickjacking-Schutz, ergänzt X-Frame-Options);
 #  - object-src 'none', base-uri 'self'.
 # Die Mail-Vorschau selbst ist ein sandboxed srcdoc-iframe mit EIGENER, strengerer
@@ -225,7 +225,7 @@ _APP_CSP = (
     "default-src 'self'; "
     "script-src 'self'; "
     "style-src 'self' 'unsafe-inline'; "
-    "img-src 'self' data: https:; "
+    "img-src 'self' data: cid:; "
     "font-src 'self' data:; "
     "connect-src 'self'; "
     "frame-src 'self'; "
