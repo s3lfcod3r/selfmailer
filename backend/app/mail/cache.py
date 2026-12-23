@@ -708,6 +708,32 @@ def update_keyword(session: Session, account_id: int, folder: str, uid: str, key
     session.commit()
 
 
+def update_keyword_bulk(session: Session, account_id: int, folder: str, uids: list[str], keyword: str, on: bool, *, uidvalidity: int | None = None) -> None:
+    """Cache-Keywords (Labels) für mehrere Mails nachziehen (Batch-Operation)."""
+    if not uids:
+        return
+    rows = session.exec(
+        select(CachedMessage).where(
+            CachedMessage.account_id == account_id,
+            CachedMessage.folder == folder,
+            CachedMessage.uid.in_(uids),
+        )
+    ).all()
+    for row in rows:
+        if uidvalidity is not None and row.uidvalidity != uidvalidity:
+            continue
+        kws = [k for k in row.keywords.split() if k]
+        if on and keyword not in kws:
+            kws.append(keyword)
+        elif not on and keyword in kws:
+            kws = [k for k in kws if k != keyword]
+        session.execute(update(CachedMessage).where(
+            CachedMessage.account_id == account_id, CachedMessage.folder == folder,
+            CachedMessage.uid == row.uid, CachedMessage.uidvalidity == row.uidvalidity,
+        ).values(keywords=" ".join(kws)).execution_options(synchronize_session=False))
+    session.commit()
+
+
 def set_flags_bulk(
     session: Session, account_id: int, folder: str, uids: list[str],
     *, seen: bool | None = None, flagged: bool | None = None, uidvalidity: int | None = None,

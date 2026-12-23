@@ -1249,6 +1249,33 @@ def set_keyword(
         return False
 
 
+def set_keyword_many(
+    account: MailAccount, password: str, uids: list[str], folder: str, keyword: str, on: bool,
+    *, uidvalidity: int | None = None,
+) -> int:
+    """Setzt/entfernt ein IMAP-Keyword (Label) für mehrere Nachrichten in EINER Session.
+    Liefert die Anzahl erfolgreich verarbeiteter Mails."""
+    if not keyword or not uids:
+        return 0
+    count = 0
+    try:
+        with _mailbox(account, password, folder=folder, op="set_keyword_many") as box:
+            if uidvalidity is not None:
+                mailbox_generation(box, folder, uidvalidity)
+            for uid in uids:
+                try:
+                    _store_flags(box, uid, keyword, on)
+                    count += 1
+                except Exception:  # noqa: BLE001 - Einzelne UID darf nicht alles kippen
+                    pass
+        return count
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        _log_imap_problem("Keyword %r Batch fehlgeschlagen (account_id=%s)", keyword, account.id, exc=exc)
+        return 0
+
+
 # Suchfelder, deren Wert Umlaute enthalten darf -> IMAP-Suchschluessel.
 _UTF8_SEARCH_KEYS = {"text": "TEXT", "from_": "FROM", "to": "TO", "subject": "SUBJECT"}
 
