@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, downloadAttachment, type MsgHeader, type MsgDetail, type MailLabel } from "../lib/api";
 import { useLang } from "../lib/i18n";
 import { parseAddr, prettyDate, listDate, hasRemoteContent, buildSrcDoc, fmtSize, trimQuotedHtml, trimQuotedText, avatarFor, MAIL_SANDBOX_MEASURED } from "../lib/mailview";
+import { confirmDialog } from "../lib/dialog";
 import type { Conversation } from "../lib/threads";
 import { useMenuDismiss } from "../lib/useMenuDismiss";
 import { messageKey, messageGeneration } from "../lib/mailIdentity";
@@ -355,8 +356,14 @@ export function ThreadReader({
                               return (
                               <button key={att.index} className="ghost" style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}
                                 disabled={!!virus} title={virus ? `${t("mail.virusFound")}: ${virus.signature}` : undefined}
-                                onClick={() => downloadAttachment(`/mail/${accountId}/messages/${m.uid}/attachments/${att.index}?folder=${encodeURIComponent(msgFolder(m))}${messageGeneration(m)}`,
-                                  (reason) => window.confirm(`${reason}\n\n${t("mail.scanUnavailable")}`)).catch((e) => window.alert((e as Error).message))}>
+                                onClick={async () => {
+                                  try {
+                                    await downloadAttachment(`/mail/${accountId}/messages/${m.uid}/attachments/${att.index}?folder=${encodeURIComponent(msgFolder(m))}${messageGeneration(m)}`,
+                                      async (reason) => await confirmDialog(`${reason}\n\n${t("mail.scanUnavailable")}`));
+                                  } catch (e) {
+                                    console.error(e);
+                                  }
+                                }}>
                                 <span style={{ overflow: "hidden", textOverflow: "ellipsis", maxWidth: 220, whiteSpace: "nowrap" }}>{virus ? "🦠" : "⬇"} {att.filename}</span>
                                 <span className="muted" style={{ fontSize: "0.72rem" }}>{fmtSize(att.size)}</span>
                               </button>
