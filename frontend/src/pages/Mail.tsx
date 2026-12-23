@@ -201,7 +201,7 @@ type RowHandlers = {
   onPrefetch: (uid: string) => void;
   onToggleFlag: (m: MsgHeader) => void;
   onToggleSeen: (m: MsgHeader) => void;
-  onToggleSelect: (uid: string) => void;
+  onToggleSelect: (uid: string, index?: number, shift?: boolean) => void;
   onDelete: (m: MsgHeader) => void;
   onDragStart: (uid: string) => void;
   onDragEnd: () => void;
@@ -211,9 +211,9 @@ type RowLabels = { flag: string; noSubject: string; markUnread: string; markRead
 // Eine Nachrichtenzeile der Liste. React.memo: rendert nur neu, wenn sich die
 // eigenen Props ändern — bei hunderten/tausenden Treffern (Suche) reconcilen so
 // nicht mehr alle Zeilen bei jeder Interaktion (Auswahl/Öffnen/Sync).
-const MailRow = memo(function MailRow({ m, isSelected, isActive, selectMode, handlers, labels, labelMap }: {
+const MailRow = memo(function MailRow({ m, isSelected, isActive, selectMode, handlers, labels, labelMap, index }: {
   m: MsgHeader; isSelected: boolean; isActive: boolean; selectMode: boolean;
-  handlers: RowHandlers; labels: RowLabels; labelMap: Record<string, MailLabel>;
+  handlers: RowHandlers; labels: RowLabels; labelMap: Record<string, MailLabel>; index: number;
 }) {
   return (
     <div className={`mail-row ${m.seen ? "" : "unseen"} ${isSelected ? "picked" : ""}`}
@@ -224,7 +224,9 @@ const MailRow = memo(function MailRow({ m, isSelected, isActive, selectMode, han
           (dort gibt es kein Überfahren, siehe CSS). Vorher standen in JEDER Zeile
           vier Bedienelemente, die das Schriftbild zerhackt haben. */}
       <label className={`mail-row-pick ${selectMode ? "shown" : ""}`}>
-        <input type="checkbox" checked={isSelected} onChange={() => handlers.onToggleSelect(m.uid)} aria-label={m.subject || labels.noSubject} />
+        <input type="checkbox" checked={isSelected} onChange={(e) => {
+          handlers.onToggleSelect(m.uid, index, (e.nativeEvent as MouseEvent).shiftKey);
+        }} aria-label={m.subject || labels.noSubject} />
       </label>
       <button className={`mail-row-star ${m.flagged ? "on" : ""}`} onClick={() => handlers.onToggleFlag(m)} title={labels.flag} aria-label={labels.flag}>
         {m.flagged ? "★" : "☆"}
@@ -462,6 +464,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
   const [quota, setQuota] = useState<{ used: number; limit: number } | null>(null);
   const [err, setErr] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const lastSelectedIndex = useRef<number>(-1);
   const [dragUids, setDragUids] = useState<string[]>([]);
   const [dropPath, setDropPath] = useState<string | null>(null);
   // Reihenfolge der Konten (per Drag&Drop, lokal gespeichert).
@@ -1592,6 +1595,8 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     const k = e.key;
     if (k === "/") { e.preventDefault(); document.getElementById("global-search")?.focus(); return; }
     if (k === "c" && activeId != null) { e.preventDefault(); setDraft(emptyDraft()); return; }
+    if (k === "x" && open) { e.preventDefault(); toggleSelect(open.uid); return; }  // x: aktuelle Mail markieren
+    if (k === "Escape" && !open) { e.preventDefault(); setSelected(new Set()); setSelectAllFolder(false); return; }  // Esc: Auswahl leeren
     if (open) {
       if (k === "Escape") { setOpen(null); setMobilePane("list"); return; }
       if (k === "r") { e.preventDefault(); setDraft(replyDraft(open, t)); return; }
@@ -1629,7 +1634,17 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     } catch (e) { setErr((e as Error).message); }
   }
 
-  function toggleSelect(uid: string) {
+  function toggleSelect(uid: string, index?: number, shift = false) {
+    // Shift+Klick: Auswahl VOM letzten geklickten bis hierher ersetzen (Gmail-Style).
+    if (shift && index !== undefined && lastSelectedIndex.current >= 0) {
+      const start = Math.min(lastSelectedIndex.current, index);
+      const end = Math.max(lastSelectedIndex.current, index);
+      const rangeUids = visibleRef.current.slice(start, end + 1).map((m) => m.uid);
+      setSelectAllFolder(false);
+      setSelected(new Set(rangeUids));
+      return;
+    }
+    if (index !== undefined) lastSelectedIndex.current = index;
     setSelected((s) => { const n = new Set(s); if (n.has(uid)) n.delete(uid); else n.add(uid); return n; });
   }
   // Konversation als Ganzes an-/abwählen (alle enthaltenen UIDs).
@@ -1820,6 +1835,8 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     .filter((m) => !labelFilter || (m.labels ?? []).includes(labelFilter))
     .filter((m) => inDateRange(m.date, filter?.dateFrom, filter?.dateTo)),
     [messages, ftResults, search, filter, labelFilter, activeId]);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
 
   // Eigene Absenderadressen (alle Konten) — für „Ich"-Anzeige. Stabil memoisiert.
   const ownEmails = useMemo(() => accounts.map((a) => a.email).filter(Boolean), [accounts]);
@@ -1932,7 +1949,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     onPrefetch: (uid) => handlersRef.current.prefetchMsg(uid),
     onToggleFlag: (m) => handlersRef.current.toggleFlag(m),
     onToggleSeen: (m) => handlersRef.current.toggleSeen(m),
-    onToggleSelect: (uid) => handlersRef.current.toggleSelect(uid),
+    onToggleSelect: (uid, index, shift) => handlersRef.current.toggleSelect(uid, index, shift),
     onDelete: (m) => handlersRef.current.del(m),
     onDragStart: (uid) => handlersRef.current.startDrag(uid),
     onDragEnd: () => handlersRef.current.setDragUids([]),
@@ -2496,17 +2513,18 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
                 eindeutig — bei ordnerübergreifenden Volltext-Treffern kollidieren
                 sie sonst und React zeigt Zeilen doppelt oder gar nicht. */}
             {conversationView
-              ? conversationsStable.map((conv) => (
+              ? conversationsStable.map((conv, convIndex) => (
                   conv.count <= 1 ? (
                     <MailRow
                       key={conv.key}
                       m={conv.latest}
                       isSelected={selected.has(conv.latest.uid)}
                       isActive={open?.uid === conv.latest.uid}
-                    selectMode={selected.size > 0}
+                      selectMode={selected.size > 0}
                       handlers={rowHandlers}
                       labels={rowLabels}
                       labelMap={labelMap}
+                      index={convIndex}
                     />
                   ) : (
                     <ConvRow
@@ -2523,7 +2541,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
                     />
                   )
                 ))
-              : visible.map((m) => (
+              : visible.map((m, msgIndex) => (
                   <MailRow
                     key={`${m.folder ?? ""}:${m.uid}`}
                     m={m}
@@ -2533,6 +2551,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
                     handlers={rowHandlers}
                     labels={rowLabels}
                     labelMap={labelMap}
+                    index={msgIndex}
                   />
                 ))}
             {!loading && messages.length === 0 && <p className="muted">{t("mail.noMessages")}</p>}
