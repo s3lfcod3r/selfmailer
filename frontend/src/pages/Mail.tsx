@@ -352,7 +352,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
   const [uRows, setURows] = useState<UMsg[]>([]);
   const [uLoading, setULoading] = useState(false);
   const [uErr, setUErr] = useState("");
-  const [pendingOpen, setPendingOpen] = useState<{ acc: number; uid: string } | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<{ acc: number; uid: string; folder: string } | null>(null);
   const [collapsedAcc, setCollapsedAcc] = useState<Set<number>>(() => loadSet("selfmailer.collapsedAcc"));
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [messages, setMessagesRaw] = useState<MsgHeader[]>([]);
@@ -1199,29 +1199,25 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     return m;
   }, [labels]);
 
-  // Ein Label (IMAP-Keyword) an einer Mail setzen/entfernen — optimistisch, dann Server.
+  // Ein Label an ALLEN ausgewählten Mails setzen/entfernen.
   async function setLabelBatch(keyword: string, on: boolean) {
     if (activeId == null || selected.size === 0) return;
-    const ids = [...selected], fol = folder;
+    const ids = [...selected], acc = activeId, fol = folder;
     // SOFORT optisch markieren, dann EIN Batch-Request.
-    setMessages((ms) => ms.map((m) => (selected.has(m.uid) ? { ...m, labels: on ? [...(m.labels ?? []), keyword] : (m.labels ?? []).filter((k) => k !== keyword) } : m)));
-    setOpen((o) => (o && selected.has(o.uid) ? { ...o, labels: on ? [...(o.labels ?? []), keyword] : (o.labels ?? []).filter((k) => k !== keyword) } : o));
+    setMessages((ms) => ms.map((m) => (selected.has(m.uid) ? { ...m, labels: apply2(m.labels, keyword, on) } : m)));
+    setOpen((o) => (o && selected.has(o.uid) ? { ...o, labels: apply2(o.labels, keyword, on) } : o));
     setSelected(new Set()); setSelectAllFolder(false);
     try {
-      await api.post(`/mail/${activeId}/messages/batch-label`, {
-        folder: fol,
-        uids: ids,
-        uidvalidity: folderGeneration,
-        keyword,
-        on,
-      });
-      refreshCounts(activeId);
+      await api.post(`/mail/${acc}/messages/batch-label`, { folder: fol, uids: ids, uidvalidity: folderGeneration, keyword, on });
     } catch (e) {
+      // Vorschau zurücknehmen: der Server weiß, welche Mails das Label wirklich haben.
+      // Erst neu laden, DANN melden - reload() leert die Fehlerzeile.
+      if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload();
       setErr((e as Error).message);
-      if (selRef.current?.acc === activeId && selRef.current?.folder === fol) reload();
     }
   }
 
+  // Ein Label (IMAP-Keyword) an einer Mail setzen/entfernen — optimistisch, dann Server.
   async function setLabel(uid: string, msgFolder: string | undefined, keyword: string, on: boolean) {
     if (activeId == null) return;
     const fol = msgFolder || folder;
@@ -1697,7 +1693,8 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     // Im Hintergrund; bei Fehler echte Liste wiederherstellen.
     api.post(`/mail/${acc}/messages/batch-delete`, { folder: fol, uids: [...ids], uidvalidity: folderGeneration })
       .then(() => { refreshCounts(acc); if (wasAll && selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); })
-      .catch((e) => { setErr((e as Error).message); if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); });
+      // Erst neu laden, DANN melden — reload() leert die Fehlerzeile.
+      .catch((e) => { if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); setErr((e as Error).message); });
   }
   async function markSelectedSeen(seen: boolean) {
     if (activeId == null || selected.size === 0) return;
@@ -1709,8 +1706,9 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
       await api.post(`/mail/${acc}/messages/batch-flags?seen=${seen}`, { folder: fol, uids: ids, uidvalidity: folderGeneration });
       refreshCounts(acc);
     } catch (e) {
-      setErr((e as Error).message);
+      // Erst neu laden, DANN melden — reload() leert die Fehlerzeile.
       if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload();
+      setErr((e as Error).message);
     }
   }
   // Mehrere Nachrichten verschieben (Auswahl-Leiste ODER Drag&Drop).
@@ -1725,7 +1723,8 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     // EIN Request statt N: alle UIDs in einer IMAP-Session verschieben (ein Login).
     api.post(`/mail/${acc}/messages/batch-move`, { folder: fol, uids: ids, dest, uidvalidity: folderGeneration })
       .then(() => { refreshCounts(acc); if (wasAll && selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); })
-      .catch((e) => { setErr((e as Error).message); if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); });
+      // Erst neu laden, DANN melden — reload() leert die Fehlerzeile.
+      .catch((e) => { if (selRef.current?.acc === acc && selRef.current?.folder === fol) reload(); setErr((e as Error).message); });
   }
 
   function openTransfer(sourceAcc: number, sourceFolder: string, uids: string[] | null) {
@@ -1958,14 +1957,15 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
   function openUnifiedRow(m: UMsg) {
     setUnified(false);
     setSel({ acc: m.account_id, folder: "INBOX" });
-    setPendingOpen({ acc: m.account_id, uid: m.uid });
+    setPendingOpen({ acc: m.account_id, uid: m.uid, folder: "INBOX" });
   }
   useEffect(() => {
     if (!pendingOpen || activeId !== pendingOpen.acc) return;
     const uid = pendingOpen.uid;
+    const fol = pendingOpen.folder;
     setPendingOpen(null);
     // Nach dem Neuladen der Konto-Liste öffnen (Timeout 0 → nach reloads setOpen(null)).
-    const id = setTimeout(() => handlersRef.current.openMsg(uid, false, "INBOX"), 0);
+    const id = setTimeout(() => handlersRef.current.openMsg(uid, false, fol), 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pendingOpen, activeId]);
@@ -3034,6 +3034,14 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
         <GlobalSearch
           accounts={accounts}
           onClose={() => setGlobalSearchOpen(false)}
+          onOpen={(accId, msg) => {
+            setGlobalSearchOpen(false);
+            const fol = msg.folder || "INBOX";
+            setUnified(false);
+            clearFullText();
+            setSel({ acc: accId, folder: fol });
+            setPendingOpen({ acc: accId, uid: msg.uid, folder: fol });
+          }}
         />
       )}
     </div>

@@ -8,6 +8,26 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.100.0 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 **Search all accounts at once** with Ctrl+K, across all folders.
+- 🇩🇪 **Alle Konten auf einmal durchsuchen** mit Strg+K, über alle Ordner.
+- 🇬🇧 **Label many messages at once**: select messages and pick a label in the selection bar. If the mail server refuses the label, SelfMailer says so.
+- 🇩🇪 **Viele Mails auf einmal mit einem Label versehen**: Mails auswählen und in der Auswahlleiste ein Label wählen. Lehnt der Mailserver das Label ab, sagt SelfMailer das.
+- 🇬🇧 **More keyboard shortcuts**: `?` shows an overview, `x` selects the open message, Shift+click selects a range, Esc clears the selection.
+- 🇩🇪 **Mehr Tastenkürzel**: `?` zeigt eine Übersicht, `x` wählt die geöffnete Mail aus, Umschalt+Klick wählt einen Bereich, Esc hebt die Auswahl auf.
+- 🇬🇧 Keyboard focus is visible again, confirmation prompts use SelfMailer's own dialogs, and accounts, users, notifications, contacts and calendar show when they are loading.
+- 🇩🇪 Der Tastatur-Fokus ist wieder sichtbar, Rückfragen kommen in SelfMailers eigenen Fenstern, und Konten, Nutzer, Benachrichtigungen, Kontakte und Kalender zeigen an, wenn sie noch laden.
+- 🇬🇧 Error messages from bulk actions (delete, mark read/unread, move) stay visible instead of disappearing immediately.
+- 🇩🇪 Fehlermeldungen bei Sammelaktionen (Löschen, Als gelesen/ungelesen markieren, Verschieben) bleiben sichtbar, statt sofort zu verschwinden.
+- 🇬🇧 **Limits per account** on the mail server: searches 30 per minute per account, plus limits for syncing (60/min), transferring (10/min) and migrating (10/5 min).
+- 🇩🇪 **Obergrenzen je Konto** auf dem Mailserver: Suche 30 pro Minute je Konto, dazu Obergrenzen für Abgleich (60/Min.), Übertragen (10/Min.) und Umzug (10/5 Min.).
+- 🇬🇧 Updated base image with current security fixes for system libraries.
+- 🇩🇪 Aktualisiertes Basis-Image mit den aktuellen Sicherheitskorrekturen für Systembibliotheken.
+
+## 1.99.3 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 Fix: changing a Google Calendar event from timed to all-day (or back) no longer fails with “Invalid start time”.
+- 🇩🇪 Fix: Einen Google-Termin von „mit Uhrzeit“ auf ganztägig (oder zurück) zu ändern, scheitert nicht mehr mit „Invalid start time“.
+
 ## 1.99.2 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 **Security review of 5 Dec 2026**: no critical or high findings. The remaining points are hardened without changing anything for normal use in the LAN or over VPN.
 - 🇩🇪 **Sicherheitsprüfung vom 05.12.2026**: keine kritischen oder hohen Funde. Die übrigen Punkte sind gehärtet, ohne dass sich im LAN oder über VPN etwas ändert.

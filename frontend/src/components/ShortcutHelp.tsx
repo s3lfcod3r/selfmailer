@@ -1,22 +1,36 @@
 import { useEffect, useState } from "react";
+import { useLang } from "../lib/i18n";
+import type { TKey } from "../lib/i18n/types";
 import { Modal } from "./Modal";
 
-type Shortcut = { keys: string; description: string; category: string };
+type Shortcut = { keys: string; text: TKey };
+type Group = { title: TKey; items: Shortcut[] };
 
-const SHORTCUTS: Shortcut[] = [
-  { keys: "/", description: "Search focus", category: "Navigation" },
-  { keys: "c", description: "Compose new mail", category: "Actions" },
-  { keys: "x", description: "Mark current mail", category: "Selection" },
-  { keys: "Esc", description: "Clear selection / close dialog", category: "Selection" },
-  { keys: "Shift+Click", description: "Range select (last → current row)", category: "Selection" },
-  { keys: "r", description: "Reply", category: "Mail" },
-  { keys: "f", description: "Forward", category: "Mail" },
-  { keys: "u", description: "Toggle read/unread", category: "Mail" },
-  { keys: "e / Del", description: "Delete mail", category: "Mail" },
+const GROUPS: Group[] = [
+  { title: "shortcuts.navigation", items: [
+    { keys: "/", text: "shortcuts.search" },
+    { keys: "Ctrl+K", text: "shortcuts.globalSearch" },
+    { keys: "?", text: "shortcuts.help" },
+  ] },
+  { title: "shortcuts.actions", items: [
+    { keys: "c", text: "shortcuts.compose" },
+  ] },
+  { title: "shortcuts.selection", items: [
+    { keys: "x", text: "shortcuts.mark" },
+    { keys: "Shift+🖱", text: "shortcuts.range" },
+    { keys: "Esc", text: "shortcuts.clear" },
+  ] },
+  { title: "shortcuts.openMail", items: [
+    { keys: "r", text: "shortcuts.reply" },
+    { keys: "f", text: "shortcuts.forward" },
+    { keys: "u", text: "shortcuts.toggleRead" },
+    { keys: "e / Del", text: "shortcuts.delete" },
+  ] },
 ];
 
 /** Overlay mit allen Tastaturkürzeln — öffnet sich mit ? (außerhalb von Eingabefeldern). */
 export function ShortcutHelp() {
+  const { t } = useLang();
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
@@ -33,33 +47,28 @@ export function ShortcutHelp() {
 
   if (!open) return null;
 
-  const categories = Array.from(new Set(SHORTCUTS.map((s) => s.category)));
-
   return (
-    <Modal label="Keyboard shortcuts" onClose={() => setOpen(false)}>
-      <div className="stack" style={{ gap: "1rem", width: "min(460px, 90vw)" }}>
+    <Modal label={t("shortcuts.title")} onClose={() => setOpen(false)}>
+      <div className="modal card stack" style={{ gap: "1rem", width: "min(460px, 90vw)" }}>
         <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>⌨️ Keyboard Shortcuts</h2>
-          <button type="button" className="ghost" data-modal-focus onClick={() => setOpen(false)} aria-label="Close">✕</button>
+          <h2 style={{ margin: 0, fontSize: "1.1rem" }}>⌨️ {t("shortcuts.title")}</h2>
+          <button type="button" className="ghost" data-modal-focus onClick={() => setOpen(false)} aria-label={t("common.close")}>✕</button>
         </div>
-        {categories.map((cat) => (
-          <div key={cat}>
-            <div className="label" style={{ marginBottom: "0.4rem" }}>{cat}</div>
+        {GROUPS.map((group) => (
+          <div key={group.title}>
+            <div className="label" style={{ marginBottom: "0.4rem" }}>{t(group.title)}</div>
             <div className="stack" style={{ gap: "0.35rem" }}>
-              {SHORTCUTS.filter((s) => s.category === cat).map((s) => (
+              {group.items.map((s) => (
                 <div key={s.keys} className="row" style={{ justifyContent: "space-between", gap: "1rem" }}>
-                  <code style={{ background: "var(--self-bg-2)", padding: "0.15rem 0.5rem", borderRadius: "4px", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
+                  <code style={{ border: "1px solid var(--self-line)", padding: "0.15rem 0.5rem", borderRadius: "4px", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                     {s.keys}
                   </code>
-                  <span style={{ fontSize: "0.9rem" }}>{s.description}</span>
+                  <span style={{ fontSize: "0.9rem", textAlign: "right" }}>{t(s.text)}</span>
                 </div>
               ))}
             </div>
           </div>
         ))}
-        <p className="muted" style={{ fontSize: "0.8rem", margin: 0 }}>
-          Press <code>?</code> anytime to open this overview.
-        </p>
       </div>
     </Modal>
   );

@@ -349,7 +349,7 @@ class BatchRequest(BaseModel):
 
 
 class BatchLabelRequest(BaseModel):
-    """Label（en）für mehrere Mails in einem Rutsch setzen/entfernen."""
+    """Ein Label für mehrere Mails desselben Ordners in einem Rutsch setzen/entfernen."""
     folder: str = "INBOX"
     uids: list[str]
     uidvalidity: int | None = Field(default=None, ge=1, le=4294967295)
