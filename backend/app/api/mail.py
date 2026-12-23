@@ -38,6 +38,7 @@ from ..core import jobs
 from ..models import CachedMessage, MailAccount, MailIdentity, ScheduledMail, User, FolderSync
 from ..schemas import (
     BatchRequest,
+    BatchLabelRequest,
     MAX_ATTACHMENTS_B64_BYTES,
     MessageDetail,
     MessageHeader,
@@ -1087,6 +1088,36 @@ def set_label(
         pass
     bus.publish(user.id, {"type": "mail", "account_id": account_id, "folder": folder})
     return {"ok": True}
+
+
+@router.post("/{account_id}/messages/batch-label")
+def set_label_batch(
+    account_id: int,
+    data: BatchLabelRequest,
+    user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+) -> dict:
+    """Label (IMAP-Keyword) für mehrere Mails in EINER IMAP-Session setzen/entfernen."""
+    acc = _account(account_id, user, session)
+    _valid_keyword(data.keyword)
+    _reject_ctrl(data.folder)
+    generation = _generation_args(session, account_id, data.folder, data.uidvalidity, write=True) if data.uids else {}
+    try:
+        n = imap_mod.set_keyword_many(
+            acc, _account_secret(acc), data.uids, data.folder, data.keyword, data.on,
+            **generation,
+        )
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001
+        logger.warning("Batch-Label fehlgeschlagen (account_id=%s)", account_id, exc_info=True)
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Label konnte nicht gesetzt werden")
+    try:
+        cache_mod.update_keyword_bulk(session, account_id, data.folder, data.uids, data.keyword, data.on, **generation)
+    except Exception:  # noqa: BLE001 - Cache-Pflege darf die Aktion nie kippen
+        pass
+    bus.publish(user.id, {"type": "mail", "account_id": account_id, "folder": data.folder})
+    return {"ok": True, "count": n}
 
 
 @router.post("/{account_id}/messages/{uid}/move")

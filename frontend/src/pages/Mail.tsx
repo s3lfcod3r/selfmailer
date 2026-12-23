@@ -1200,6 +1200,28 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
   }, [labels]);
 
   // Ein Label (IMAP-Keyword) an einer Mail setzen/entfernen — optimistisch, dann Server.
+  async function setLabelBatch(keyword: string, on: boolean) {
+    if (activeId == null || selected.size === 0) return;
+    const ids = [...selected], fol = folder;
+    // SOFORT optisch markieren, dann EIN Batch-Request.
+    setMessages((ms) => ms.map((m) => (selected.has(m.uid) ? { ...m, labels: on ? [...(m.labels ?? []), keyword] : (m.labels ?? []).filter((k) => k !== keyword) } : m)));
+    setOpen((o) => (o && selected.has(o.uid) ? { ...o, labels: on ? [...(o.labels ?? []), keyword] : (o.labels ?? []).filter((k) => k !== keyword) } : o));
+    setSelected(new Set()); setSelectAllFolder(false);
+    try {
+      await api.post(`/mail/${activeId}/messages/batch-label`, {
+        folder: fol,
+        uids: ids,
+        uidvalidity: folderGeneration,
+        keyword,
+        on,
+      });
+      refreshCounts(activeId);
+    } catch (e) {
+      setErr((e as Error).message);
+      if (selRef.current?.acc === activeId && selRef.current?.folder === fol) reload();
+    }
+  }
+
   async function setLabel(uid: string, msgFolder: string | undefined, keyword: string, on: boolean) {
     if (activeId == null) return;
     const fol = msgFolder || folder;
@@ -2398,6 +2420,12 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
                 ))}
                 <button className="bulk-btn" onClick={() => markSelectedSeen(true)}>✓ {t("mail.markRead")}</button>
                 <button className="bulk-btn" onClick={() => markSelectedSeen(false)}>● {t("mail.markUnread")}</button>
+                {labels.length > 0 && (
+                  <select className="bulk-btn" value="" title={t("mail.label")} onChange={(e) => { if (e.target.value) setLabelBatch(e.target.value, true); }}>
+                    <option value="">🏷 {t("mail.label")}</option>
+                    {labels.map((l) => <option key={l.keyword} value={l.keyword}>{l.name}</option>)}
+                  </select>
+                )}
                 {folderNames.length > 1 && (
                   <select className="bulk-btn" value="" title={t("mail.moveTo")} onChange={(e) => { if (e.target.value) moveUids(e.target.value, [...selected]); }}>
                     <option value="">📁 {t("mail.moveTo")}</option>

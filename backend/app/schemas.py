@@ -348,6 +348,15 @@ class BatchRequest(BaseModel):
     dest: str | None = None              # Zielordner (nur beim Verschieben)
 
 
+class BatchLabelRequest(BaseModel):
+    """Label（en）für mehrere Mails in einem Rutsch setzen/entfernen."""
+    folder: str = "INBOX"
+    uids: list[str]
+    uidvalidity: int | None = Field(default=None, ge=1, le=4294967295)
+    keyword: str
+    on: bool = True                      # True = Label setzen, False = entfernen
+
+
 class RuleUpdate(BaseModel):
     """Teil-Update einer Regel (Bearbeiten). Nur gesetzte Felder werden geändert."""
     field: RuleField | None = None
