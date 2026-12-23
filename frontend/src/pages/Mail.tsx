@@ -11,6 +11,7 @@ import { groupThreads, normalizeSubject, type Conversation } from "../lib/thread
 import { useMenuDismiss } from "../lib/useMenuDismiss";
 import { RequestCache } from "../lib/requestCache";
 import { SyncBackoff } from "../lib/syncBackoff";
+import { ShortcutHelp } from "../components/ShortcutHelp";
 const MailCleanup = lazy(() => import("../components/MailCleanup").then(m => ({ default: m.MailCleanup })));
 
 type Sel = { acc: number; folder: string };
@@ -2996,6 +2997,7 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
           </div>
         </div>
       )}
+      <ShortcutHelp />
     </div>
   );
 }
