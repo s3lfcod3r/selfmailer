@@ -87,7 +87,8 @@ export function GlobalSearch({ accounts, onClose, onOpen }: {
     };
   }, [query, accounts]);
 
-  const all = hits.flatMap((h) => h.messages);
+  // Konto am Treffer mitführen: Mail-Nummern sind nur INNERHALB eines Kontos und Ordners eindeutig.
+  const all = hits.flatMap((h) => h.messages.map((m) => ({ accountId: h.account_id, accountLabel: h.account_label, m })));
   const failedLabels = hits.flatMap((h) => h.failed);
   const incompleteLabels = hits.flatMap((h) => (h.incomplete ? [h.account_label] : []));
   const allDone = hits.length > 0 && hits.every((h) => h.done);
@@ -131,22 +132,20 @@ export function GlobalSearch({ accounts, onClose, onOpen }: {
 
         {/* Trefferliste scrollt; das Suchfeld bleibt sichtbar. */}
         <div className="stack" style={{ gap: "0.3rem", overflowY: "auto", minHeight: 0, flex: 1 }}>
-          {all.map((m) => (
+          {all.map(({ accountId, accountLabel, m }) => (
             <button
-              key={`${m.account_id ?? -1}:${m.folder ?? ""}:${m.uid}`}
+              key={`${accountId}:${m.folder ?? ""}:${m.uid}`}
               type="button"
               className="mail-row"
               style={{ textAlign: "left", background: "var(--self-bg-1)", border: "none", borderRadius: "4px", padding: "0.4rem 0.6rem" }}
-              onClick={() => {
-                const hit = hits.find((x) => x.messages.some((y) => y.uid === m.uid && y.folder === m.folder));
-                if (hit) onOpen(hit.account_id, m);
-              }}
+              onClick={() => onOpen(accountId, m)}
             >
               <span style={{ fontWeight: m.seen ? 400 : 600, flex: 1, overflow: "hidden", textOverflow: "ellipsis" }}>
                 {m.subject || t("mail.noSubject")}
               </span>
               <span className="muted" style={{ fontSize: "0.8rem" }}>{m.from}</span>
               <span className="muted" style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>{listDate(m.date)}</span>
+              {accounts.length > 1 && <span className="muted" style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>{accountLabel}</span>}
               {m.folder && (
                 <span className="mail-folder-tag" title={m.folder}>{m.folder.split(/[/.]/).pop()}</span>
               )}

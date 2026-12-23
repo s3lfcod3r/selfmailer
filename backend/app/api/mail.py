@@ -1123,7 +1123,7 @@ def set_label_batch(
         )
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY,
-            f"Label konnte fuer {len(exc.done)} von {len(asked)} Mails nicht gesetzt werden",
+            f"Label nur bei {len(exc.done)} von {len(asked)} Mails geändert (Server erlaubt evtl. keine Keywords)",
         )
     except HTTPException:
         raise
@@ -1138,7 +1138,7 @@ def set_label_batch(
         )
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY,
-            f"Label konnte fuer {len(done)} von {len(asked)} Mails nicht gesetzt werden",
+            f"Label nur bei {len(done)} von {len(asked)} Mails geändert (Server erlaubt evtl. keine Keywords)",
         )
     if done:
         try:
