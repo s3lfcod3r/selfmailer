@@ -37,14 +37,17 @@ export function Notify() {
   const [enabledByAcc, setEnabledByAcc] = useState<Record<number, Set<string>>>({});
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
 
   async function load() {
+    setLoading(true);
     try {
       const c = await api.get<PushConfig>("/push");
       setCfg(c);
       setUrl(c.ntfy_url);
       setAccounts(await api.get<Account[]>("/accounts"));
     } catch (e) { setErr((e as Error).message); }
+    finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
 
@@ -123,7 +126,9 @@ export function Notify() {
         <p style={{ color: "var(--self-text)", opacity: 0.7, fontSize: 13, marginTop: 4 }}>
           Wähle je Konto, welche Ordner eine Benachrichtigung auslösen. Ohne Auswahl wird nicht benachrichtigt.
         </p>
-        {accounts.map((acc) => {
+        {loading && accounts.length === 0 ? (
+            <p role="status" style={{ opacity: 0.7, color: "var(--self-text)", padding: "8px 0" }}>{t("common.loading")}</p>
+          ) : accounts.map((acc) => {
           const isOpen = open === acc.id;
           const folders = foldersByAcc[acc.id] ?? [];
           const enabled = enabledByAcc[acc.id] ?? new Set<string>();

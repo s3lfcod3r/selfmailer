@@ -112,6 +112,7 @@ export function Calendar() {
   const [newTask, setNewTask] = useState("");
   const [newTaskDue, setNewTaskDue] = useState("");
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
   // Ausgeblendete Kalender kommen jetzt vom Server (geteilt mit der App); der
   // localStorage dient nur noch als Sofort-Cache fürs erste Rendern.
   const [hiddenCals, setHiddenCals] = useState<Set<string>>(() => {
@@ -136,6 +137,7 @@ export function Calendar() {
   const shownEvents = useMemo(() => events.filter((e) => !hiddenCals.has(keyOf(e))), [events, hiddenCals]);
 
   async function load(isActive: () => boolean = () => true) {
+    setLoading(true);
     try {
       const [evs, cts, tks, dav] = await Promise.all([
         api.get<CalEvent[]>("/calendar/events"),
@@ -170,6 +172,7 @@ export function Calendar() {
         setBdayActive(!!(bc.dav_account_id && bc.gcal_calendar_id));
       } catch { /* egal */ }
     } catch (e) { if (isActive()) setErr((e as Error).message); }
+    finally { if (isActive()) setLoading(false); }
   }
   useEffect(() => {
     let active = true;
@@ -421,7 +424,9 @@ export function Calendar() {
 
       {err && !creating && <div className="err">{err}</div>}
 
-      {mode === "tasks" ? (
+      {loading && events.length === 0 ? (
+        <p role="status" style={{ padding: "1rem" }}>{t("common.loading")}</p>
+      ) : mode === "tasks" ? (
         <div className="cal-body">
           {/* Liste links (scrollt), Eingabe rechts */}
           <section className="cal-panel cal-main cal-aside-scroll">

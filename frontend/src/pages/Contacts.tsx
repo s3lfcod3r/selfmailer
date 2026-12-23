@@ -141,6 +141,7 @@ export function Contacts() {
   const [form, setForm] = useState<Form>({ ...EMPTY });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
   // Geburtstage-Kalender (welcher Google-Kalender bekommt die Geburtstage).
   const [gcalAccts, setGcalAccts] = useState<DavAccount[]>([]);
   const [calsByAcc, setCalsByAcc] = useState<Record<number, GcalCalendar[]>>({});
@@ -152,12 +153,14 @@ export function Contacts() {
   currentQuery.current = q;
   async function load(query = currentQuery.current) {
     const request = ++searchRequest.current;
+    setLoading(true);
     try {
       const rows = await api.get<Contact[]>(`/contacts?q=${encodeURIComponent(query)}`);
       if (request === searchRequest.current && query === currentQuery.current) setContacts(rows);
     } catch (e) {
       if (request === searchRequest.current && query === currentQuery.current) setErr((e as Error).message);
     }
+    finally { if (request === searchRequest.current) setLoading(false); }
   }
   // Live-Suche: API-Anfrage entprellen, das Input bleibt sofort kontrolliert.
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -265,6 +268,7 @@ export function Contacts() {
           <input value={q} onChange={(e) => { setQ(e.target.value); searchDebounced(e.target.value); }} placeholder={t("contacts.search")} />
         </div>
         <div className="md-scroll">
+          {loading && contacts.length === 0 && <p className="muted" role="status" style={{ padding: "0.6rem" }}>{t("common.loading")}</p>}
           {contacts.map((ct) => (
             <button key={ct.id} className={`md-item ct-item ${sel === ct.id ? "active" : ""}`} onClick={() => openContact(ct)}>
               {ct.photo
@@ -276,7 +280,7 @@ export function Contacts() {
               </div>
             </button>
           ))}
-          {contacts.length === 0 && <p className="muted" style={{ padding: "0.6rem" }}>{t("contacts.empty")}</p>}
+          {!loading && contacts.length === 0 && <p className="muted" style={{ padding: "0.6rem" }}>{t("contacts.empty")}</p>}
         </div>
       </aside>
 
