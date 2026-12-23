@@ -5,24 +5,24 @@ import datetime as _dt
 import logging
 import os
 import re
-import time
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
+from typing import Annotated
 from urllib.parse import quote
 
 import httpx
 from aiosmtplib.errors import SMTPRecipientsRefused
-
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from pydantic import AfterValidator
 from fastapi.responses import StreamingResponse
-from starlette.concurrency import run_in_threadpool
+from pydantic import AfterValidator
 from sqlmodel import Session, select
+from starlette.concurrency import run_in_threadpool
 
+from ..core import jobs
 from ..core.crypto import decrypt, seal_json
 from ..core.db import engine, get_session
+from ..core.ratelimit import check_rate_limit
 from ..dav.client import DavUrlError
 from ..events import bus
 from ..mail import cache as cache_mod
@@ -30,23 +30,21 @@ from ..mail import imap as imap_mod
 from ..mail import migrate as migrate_mod
 from ..mail import scan as scan_mod
 from ..mail import security as security_mod
-from ..core.ratelimit import check_rate_limit
 from ..mail import smtp as smtp_mod
 from ..mail import timing
 from ..mail.counts_control import counts_gate
-from ..core import jobs
-from ..models import CachedMessage, MailAccount, MailIdentity, ScheduledMail, User, FolderSync
+from ..models import CachedMessage, FolderSync, MailAccount, MailIdentity, ScheduledMail, User
 from ..schemas import (
-    BatchRequest,
-    BatchLabelRequest,
     MAX_ATTACHMENTS_B64_BYTES,
+    BatchLabelRequest,
+    BatchRequest,
     MessageDetail,
     MessageHeader,
-    UnifiedHeader,
     MigrateRequest,
     ScheduleCreate,
     SendRequest,
     TransferRequest,
+    UnifiedHeader,
 )
 from .deps import get_current_user, require_admin
 
