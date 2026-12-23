@@ -29,6 +29,11 @@ import app.api.auth as _auth  # noqa: E402
 
 _auth.check_rate_limit = lambda *a, **k: None  # type: ignore[assignment]
 
+# Rate-Limiter auch für Mail-Endpoints deaktivieren (Tests rufen /search, /sync etc. mehrfach auf).
+import app.api.mail as _mail  # noqa: E402
+
+_mail.check_rate_limit = lambda *a, **k: None  # type: ignore[assignment]
+
 # SSRF-Prüfung in Tests neutralisieren: die Test-URLs/-Hosts (z. B.
 # ntfy.example.com, imap.example.com) sind Fakes, die in einer CI-Umgebung nicht
 # auflösen und sonst — völlig korrekt — als "nicht erlaubt" (400) abgelehnt
