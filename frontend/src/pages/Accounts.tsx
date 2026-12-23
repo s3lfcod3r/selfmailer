@@ -47,13 +47,16 @@ export function Accounts() {
   const [editForm, setEditForm] = useState<Form>({ ...EMPTY });
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
+  const [loading, setLoading] = useState(true);
   // Abgerufenes Server-Zertifikat (nur im Bearbeiten-Modus, je Konto).
   const [cert, setCert] = useState<{ id: number; info: TlsCertificate } | null>(null);
   const [certBusy, setCertBusy] = useState(false);
 
   async function load() {
+    setLoading(true);
     try { setAccounts(await api.get<Account[]>("/accounts")); }
     catch (e) { setErr((e as Error).message); }
+    finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
 
@@ -209,6 +212,7 @@ export function Accounts() {
       {err && <div className="err">{err}</div>}
       {msg && <div className="muted" style={{ marginBottom: "0.8rem" }}>{msg}</div>}
 
+      {loading && accounts.length === 0 && <p role="status">{t("common.loading")}</p>}
       <div className="stack" style={{ gap: "0.7rem" }}>
         {accounts.map((a) => (
           <div className="card acc-card" key={a.id}>
@@ -297,7 +301,7 @@ export function Accounts() {
             )}
           </div>
         ))}
-        {accounts.length === 0 && !showAdd && <p className="muted">{t("accounts.empty")}</p>}
+        {!loading && accounts.length === 0 && !showAdd && <p className="muted">{t("accounts.empty")}</p>}
       </div>
     </div>
   );

@@ -12,11 +12,14 @@ export function Admin({ meId }: { meId: number }) {
   const [form, setForm] = useState({ ...EMPTY });
   const [expanded, setExpanded] = useState<number | null>(null);
   const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState("");
 
   async function load() {
+    setLoading(true);
     try { setUsers(await api.get<User[]>("/admin/users")); }
     catch (e) { setErr((e as Error).message); }
+    finally { setLoading(false); }
   }
   useEffect(() => { load(); }, []);
 
@@ -75,6 +78,7 @@ export function Admin({ meId }: { meId: number }) {
       {err && <div className="err">{err}</div>}
       {msg && <div className="muted" style={{ marginBottom: "0.8rem" }}>{msg}</div>}
 
+      {loading && users.length === 0 && <p role="status">{t("common.loading")}</p>}
       <div className="stack">
         {users.map((u) => (
           <div className="card" style={{ opacity: u.is_active ? 1 : 0.6 }} key={u.id}>
