@@ -515,4 +515,10 @@ export const da: Dict = {
   "vacation.saved": "Gemt.",
   "cal.colorsToggle": "Vis kalenderfarver",
   "notes.search": "Søg i noter…",
+  "globalSearch.title": "Global søgning",
+  "globalSearch.placeholder": "Søg i alle konti og mapper…",
+  "globalSearch.noResults": "Ingen resultater fundet.",
+  "globalSearch.found": "{count} besked(er) fundet",
+  "globalSearch.hint": "Tryk på Ctrl+K for at åbne global søgning.",
+  "common.close": "Luk",
 };

@@ -517,4 +517,10 @@ export const en = {
   "vacation.saved": "Saved.",
   "cal.colorsToggle": "Show calendar colors",
   "notes.search": "Search notes…",
+  "globalSearch.title": "Global Search",
+  "globalSearch.placeholder": "Search all accounts and folders…",
+  "globalSearch.noResults": "No results found.",
+  "globalSearch.found": "{count} message(s) found",
+  "globalSearch.hint": "Press Ctrl+K anytime to open global search.",
+  "common.close": "Close",
 };
