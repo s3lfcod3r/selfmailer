@@ -8,6 +8,12 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.100.1 · Server only (APK stays 1.98.2 · Build 136)
+- 🇬🇧 Fix: search across all accounts (Ctrl+K) could open a message from the wrong account. It now always opens the one you clicked and shows its account.
+- 🇩🇪 Fix: Die Suche über alle Konten (Strg+K) konnte eine Mail aus dem falschen Konto öffnen. Jetzt öffnet sich immer die angeklickte, und das Konto steht dabei.
+- 🇬🇧 Fix: if the mail server refuses a label for many messages at once, the notice now states the correct number.
+- 🇩🇪 Fix: Lehnt der Mailserver ein Label für viele Mails auf einmal ab, nennt die Meldung jetzt die richtige Zahl.
+
 ## 1.100.0 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 **Search all accounts at once** with Ctrl+K, across all folders.
 - 🇩🇪 **Alle Konten auf einmal durchsuchen** mit Strg+K, über alle Ordner.

@@ -90,7 +90,7 @@ def test_ablehnung_wird_gemeldet_und_nicht_gecacht(client, admin, account, serve
     server(ok_calls=0)
     r = _post(client, admin, account, ["1", "2"])
     assert r.status_code == 502
-    assert "0 von 2" in r.json()["detail"]
+    assert "nur bei 0 von 2" in r.json()["detail"]
     assert _keywords(account) == {"1": [], "2": []}
 
 
@@ -113,7 +113,7 @@ def test_teilerfolg_cacht_nur_die_bestaetigten(client, admin, account, server):
     imap = server(ok_calls=1)                      # erster 200er-Teil ok, zweiter abgelehnt
     r = _post(client, admin, account, uids)
     assert r.status_code == 502
-    assert "200 von 250" in r.json()["detail"]
+    assert "nur bei 200 von 250" in r.json()["detail"]
     assert len(imap.stores) == 2
     gesetzt = {uid for uid, kws in _keywords(account).items() if kws}
     assert gesetzt == set(uids[:200])

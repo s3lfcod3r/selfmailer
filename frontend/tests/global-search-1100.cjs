@@ -141,6 +141,27 @@ test('global search waits for two characters and debounces', async () => {
   } finally { await stop(); }
 });
 
+test('same uid in two accounts opens the clicked account', async () => {
+  const opened = [];
+  const { load, wrap } = setup(async (url) => ({
+    items: [msg('5', { folder: 'INBOX', account_id: undefined, subject: url.startsWith('/mail/1/') ? 'Aus Privat' : 'Aus Arbeit' })],
+    folders_searched: 1, folders_total: 1, timed_out: false, truncated: false,
+  }));
+  const { GlobalSearch } = load('src/components/GlobalSearch');
+  const stop = await mount(wrap(h(GlobalSearch, {
+    accounts: ACCOUNTS, onClose() {}, onOpen: (acc, m) => opened.push([acc, m.subject]),
+  })));
+  try {
+    await input(document.querySelector('input'), 'test');
+    await settle(700);
+    const found = rows();
+    assert.equal(found.length, 2);
+    assert.ok(found[1].textContent.includes('Arbeit'));
+    await click(found[1]);
+    assert.deepEqual(opened, [[2, 'Aus Arbeit']]);
+  } finally { await stop(); }
+});
+
 // --- Punkt 5: Fehler bei Sammelaktionen bleiben sichtbar ----------------------
 
 function original(relative, name, env) {
