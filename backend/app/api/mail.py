@@ -30,6 +30,7 @@ from ..mail import imap as imap_mod
 from ..mail import migrate as migrate_mod
 from ..mail import scan as scan_mod
 from ..mail import security as security_mod
+from ..core.ratelimit import check_rate_limit
 from ..mail import smtp as smtp_mod
 from ..mail import timing
 from ..mail.counts_control import counts_gate
@@ -611,6 +612,9 @@ def search(
     sucht, findet sie nur so. Der Preis ist Wartezeit — deshalb hat die Suche im
     Backend eine Zeitgrenze und meldet dem Client, wenn sie abbrechen musste.
     """
+    # Rate-Limit: 10 Suchen pro Minute pro User (IMAP ist teuer)
+    check_rate_limit(f"mail-search:{user.id}", limit=10, window_s=60)
+    
     acc = _account(account_id, user, session)
     _reject_ctrl(q, folder, from_, to, subject, keyword)
     if keyword:
@@ -688,6 +692,8 @@ def sync_messages(
     session: Session = Depends(get_session),
 ) -> dict:
     """Delta-Sync: holt neue Mails in den Cache, entfernt gelöschte, gleicht Flags
+    # Rate-Limit: 20 Syncs pro Minute pro User
+    check_rate_limit(f"mail-sync:{user.id}", limit=20, window_s=60)
     ab. Das Frontend ruft das im Hintergrund auf, nachdem es den Cache gezeigt hat."""
     acc = _account(account_id, user, session)
     try:
@@ -720,6 +726,8 @@ def migrate_account(
     """Migriert Mails aus diesem Quellkonto (z. B. Synology) in die uebrigen
     Konten des Users — pro Mail anhand des Empfängers ins passende Postfach.
     dry_run=True (Default) zeigt nur die Vorschau, schreibt nichts.
+    # Rate-Limit: 5 Migrationen pro 5 Minuten pro User (sehr teuer)
+    check_rate_limit(f"mail-migrate:{user.id}", limit=5, window_s=300)
 
     ``background=true`` führt die (u. U. minutenlange) Migration in einem
     Hintergrund-Job aus und liefert sofort ``{job_id}`` (fire-and-forget; der
@@ -763,6 +771,8 @@ def transfer(
     """Kopiert/verschiebt einzelne Mails oder einen ganzen Ordner aus diesem Konto
     in den Ordner eines ANDEREN Kontos des Users.
 
+    # Rate-Limit: 10 Transfers pro Minute pro User
+    check_rate_limit(f"mail-transfer:{user.id}", limit=10, window_s=60)
     ``background=true`` führt einen ganzen Ordner-Transfer als Hintergrund-Job aus
     und liefert sofort ``{job_id}`` (fire-and-forget); ohne den Parameter bleibt es
     synchron (Alt-Verhalten)."""
