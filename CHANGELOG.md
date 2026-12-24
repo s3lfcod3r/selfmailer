@@ -8,7 +8,7 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
-## 1.100.2 · Server only (APK stays 1.98.2 · Build 137)
+## 1.100.2 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 Dependencies: Dependabot PRs #63 + #56 applied – frontend minor/patch updates (dompurify 3.5.2 security release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) and new pinned node:24-alpine digest.
 - 🇩🇪 Abhängigkeiten: Dependabot-PRs #63 + #56 übernommen – Frontend-Minor-/Patch-Updates (dompurify 3.5.2 Sicherheits-Release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) und neuer node:24-alpine-Digest.
 
