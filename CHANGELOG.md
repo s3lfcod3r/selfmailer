@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.3 · Build 137
+- 🇬🇧 **APK: three small hardening fixes** – recipient fields now strip display names/brackets (“Anna <anna@x.de>” → pure address); calendar dialog validates date and time input before sending (previously “25:99” reached the API); the in-app PDF viewer caps memory (~120 MB) in addition to the page limit. Full code review of the app source: no critical issues found.
+- 🇩🇪 **APK: drei kleine Härtungsfixes** – Empfängerfelder entfernen Anzeigenamen/Klammern („Anna <anna@x.de>“ → reine Adresse); der Termin-Dialog prüft Datum/Uhrzeit vor dem Senden (“25:99” kam bisher bis ans Server-API); der In-App-PDF-Viewer begrenzt zusätzlich zum Seitenlimit den Speicher (~120 MB). Komplette Code-Durchsicht der App-Quelle: keine kritischen Befunde.
+
 ## 1.100.2 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 Dependencies: Dependabot PRs #63 + #56 applied – frontend minor/patch updates (dompurify 3.5.2 security release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) and new pinned node:24-alpine digest.
 - 🇩🇪 Abhängigkeiten: Dependabot-PRs #63 + #56 übernommen – Frontend-Minor-/Patch-Updates (dompurify 3.5.2 Sicherheits-Release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) und neuer node:24-alpine-Digest.
