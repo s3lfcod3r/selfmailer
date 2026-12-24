@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.5 · Build 139
+- 🇬🇧 **APK: quoted text is now trimmed in the code, like the browser** – mails whose own answer sits inside a quote container (e.g. div.moz-cite-prefix, Outlook/Thunderbird) were fully hidden by CSS, leaving only the old quote visible. Now everything from the first quote container to the end is cut; if no real text remains, the whole mail is shown. Also: mails loaded afterwards (e.g. from Sent) now load their body too – before, only the spinner turned there.
+- 🇩🇪 **APK: Zitate werden jetzt wie im Browser im CODE gekürzt** – Mails, deren eigene Antwort in einem Zitat-Container steht (z. B. div.moz-cite-prefix, Outlook/Thunderbird), wurden per CSS komplett ausgeblendet, es blieb nur das alte Zitat sichtbar. Jetzt wird ab dem ersten Zitat-Container bis zum Ende geschnitten; bleibt kein echter Text übrig, erscheint die ganze Mail. Außerdem: nachgeladene Mails (z. B. aus „Gesendet“) laden jetzt ebenfalls ihren Inhalt – vorher drehte sich dort nur der Ladekreis.
+
 ## 1.98.4 · Build 138
 - 🇬🇧 **APK: every message in a conversation is now open** – the thread view no longer unfolds just the newest mail (which made your own reply look empty and misplaced); all bodies load automatically, as in the browser. Tapping a sender line still folds that single mail away.
 - 🇩🇪 **APK: alle Nachrichten in einer Unterhaltung sind jetzt offen** – die Unterhaltungsansicht klappte nur die neueste Mail auf, wodurch die eigene Antwort leer und an der falschen Stelle wirkte; jetzt laden alle Inhalte automatisch, wie im Browser. Ein Tippen auf die Absenderzeile klappt weiterhin nur diese eine Mail zusammen.
