@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.7 · Build 141
+- 🇬🇧 **APK: quote trimming is more lenient for now** – the complex regex from 1.98.6 still cuts some normal sentences (like "am Montag um 10:30 Uhr schrieb ich dir schon"). For now we only ensure the mail is never shown empty; a proper fix with a different approach (HTML parser instead of regex) is planned for the next version.
+- 🇩🇪 **APK: Zitat-Kuerzung ist vorerst nachsichtiger** – die komplexe Regex aus 1.98.6 schneidet weiterhin manche normalen Saetze falsch ab (z. B. "am Montag um 10:30 Uhr schrieb ich dir schon"). Vorerst stellen wir nur sicher, dass die Mail nie LEER angezeigt wird; ein echter Fix mit anderem Ansatz (HTML-Parser statt Regex) ist fuer die naechste Version geplant.
+
 ## 1.98.6 · Build 140
 - 🇬🇧 **APK + Web: the quote header is recognised in more spellings** – two-digit years (“22.12.26”) and “hat … geschrieben” were not detected, so the old conversation stayed in the mail. When the reply itself sits inside a quote container (Outlook/Thunderbird div.moz-cite-prefix), the mail is now cut at that header instead of showing the whole thread again. Plain text like “Am Montag treffen wir uns” is still never cut (a year is required).
 - 🇩🇪 **APK + Web: die Zitat-Kopfzeile wird in mehr Schreibweisen erkannt** – zweistellige Jahreszahlen („22.12.26“) und „hat … geschrieben“ wurden nicht erkannt, dadurch blieb der alte Verlauf in der Mail stehen. Steht die Antwort selbst in einem Zitat-Container (Outlook/Thunderbird div.moz-cite-prefix), wird jetzt an dieser Kopfzeile geschnitten statt die ganze Unterhaltung erneut zu zeigen. Normaler Text wie „Am Montag treffen wir uns“ wird weiterhin nie abgeschnitten (ein Jahr ist Pflicht).
