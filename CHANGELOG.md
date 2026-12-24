@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.4 · Build 138
+- 🇬🇧 **APK: every message in a conversation is now open** – the thread view no longer unfolds just the newest mail (which made your own reply look empty and misplaced); all bodies load automatically, as in the browser. Tapping a sender line still folds that single mail away.
+- 🇩🇪 **APK: alle Nachrichten in einer Unterhaltung sind jetzt offen** – die Unterhaltungsansicht klappte nur die neueste Mail auf, wodurch die eigene Antwort leer und an der falschen Stelle wirkte; jetzt laden alle Inhalte automatisch, wie im Browser. Ein Tippen auf die Absenderzeile klappt weiterhin nur diese eine Mail zusammen.
+
 ## 1.98.3 · Build 137
 - 🇬🇧 **APK: three small hardening fixes** – recipient fields now strip display names/brackets (“Anna <anna@x.de>” → pure address); calendar dialog validates date and time input before sending (previously “25:99” reached the API); the in-app PDF viewer caps memory (~120 MB) in addition to the page limit. Full code review of the app source: no critical issues found.
 - 🇩🇪 **APK: drei kleine Härtungsfixes** – Empfängerfelder entfernen Anzeigenamen/Klammern („Anna <anna@x.de>“ → reine Adresse); der Termin-Dialog prüft Datum/Uhrzeit vor dem Senden (“25:99” kam bisher bis ans Server-API); der In-App-PDF-Viewer begrenzt zusätzlich zum Seitenlimit den Speicher (~120 MB). Komplette Code-Durchsicht der App-Quelle: keine kritischen Befunde.
