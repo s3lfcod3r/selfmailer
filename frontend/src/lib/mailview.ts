@@ -270,9 +270,7 @@ export function trimQuotedText(text: string): { text: string; trimmed: boolean }
 // Am Knoten-Anfang verankert (^) — daher kein Wortgrenzen-Problem (im HTML-textContent
 // kleben Block-Enden zusammen, z. B. "SvenAm Thu"; ein `\b` würde da versagen). Verlangt
 // Jahr (4 Ziffern), damit ein normaler Satz nicht fälschlich als Zitat gilt.
-// Jahr 2 ODER 4 Stellig ("22.12.26" taucht in echten Mails auf) und "geschrieben"
-// dazu - beides fehlte bisher, der Verlauf blieb dann stehen (24.12.2026).
-const _ATTR_START = /^\s*(?:-{3,}\s*)?(?:Am|On|Le|El)\s.{0,80}?\d{2,4}.{0,80}?\s(?:schrieb|geschrieben|wrote|écrit|escribió)\b/i;
+const _ATTR_START = /^\s*(?:-{3,}\s*)?(?:Am|On|Le|El)\s.{0,80}?\d{4}.{0,80}?\s(?:schrieb|wrote|écrit|escribió)\b/i;
 
 /**
  * Trennt bei einer HTML-Mail den NEUEN Teil vom zitierten Verlauf ab.

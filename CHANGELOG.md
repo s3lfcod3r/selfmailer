@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.8 · Build 142
+- 🇬🇧 **APK: back to the well-tested 1.98.2 reading view** – conversations unfold like before (only the newest mail open), quotes hidden via CSS as before; the experimental quote detection from 1.98.4–1.98.7 is fully rolled back. The three small fixes from 1.98.3 (recipient fields, date validation, PDF memory limit) stay. ONE new rule for mails where the reply itself sits inside the quote area (Outlook/Thunderbird div.moz-cite-prefix) and there is no own text before it: nothing is hidden or cut – the mail is shown whole. 4 strict regression tests.
+- 🇩🇪 **APK: zurueck zur bewaehrten Lese-Ansicht aus 1.98.2** – Unterhaltungen klappen wie vorher auf (nur die neueste Mail offen), Zitate werden wie vorher per CSS ausgeblendet; die experimentelle Zitat-Erkennung aus 1.98.4–1.98.7 ist vollstaendig zurueckgebaut. Die drei kleinen Fixes aus 1.98.3 (Empfaengerfelder, Datumspruefung, PDF-Speicherlimit) bleiben. EINE neue Regel fuer Mails, bei denen die Antwort im Zitat-Bereich steht (Outlook/Thunderbird div.moz-cite-prefix) und davor kein eigener Text steht: wird nichts ausgeblendet und nichts abgeschnitten – die Mail erscheint ganz. 4 strenge Regressionstests.
+
 ## 1.98.7 · Build 141
 - 🇬🇧 **APK: quote trimming is more lenient for now** – the complex regex from 1.98.6 still cuts some normal sentences (like "am Montag um 10:30 Uhr schrieb ich dir schon"). For now we only ensure the mail is never shown empty; a proper fix with a different approach (HTML parser instead of regex) is planned for the next version.
 - 🇩🇪 **APK: Zitat-Kuerzung ist vorerst nachsichtiger** – die komplexe Regex aus 1.98.6 schneidet weiterhin manche normalen Saetze falsch ab (z. B. "am Montag um 10:30 Uhr schrieb ich dir schon"). Vorerst stellen wir nur sicher, dass die Mail nie LEER angezeigt wird; ein echter Fix mit anderem Ansatz (HTML-Parser statt Regex) ist fuer die naechste Version geplant.
