@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.100.2 · Server only (APK stays 1.98.2 · Build 137)
+- 🇬🇧 Dependencies: Dependabot PRs #63 + #56 applied – frontend minor/patch updates (dompurify 3.5.2 security release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) and new pinned node:24-alpine digest.
+- 🇩🇪 Abhängigkeiten: Dependabot-PRs #63 + #56 übernommen – Frontend-Minor-/Patch-Updates (dompurify 3.5.2 Sicherheits-Release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) und neuer node:24-alpine-Digest.
+
 ## 1.100.1 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 Fix: search across all accounts (Ctrl+K) could open a message from the wrong account. It now always opens the one you clicked and shows its account.
 - 🇩🇪 Fix: Die Suche über alle Konten (Strg+K) konnte eine Mail aus dem falschen Konto öffnen. Jetzt öffnet sich immer die angeklickte, und das Konto steht dabei.
