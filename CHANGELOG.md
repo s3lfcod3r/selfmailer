@@ -8,6 +8,10 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.98.6 · Build 140
+- 🇬🇧 **APK + Web: the quote header is recognised in more spellings** – two-digit years (“22.12.26”) and “hat … geschrieben” were not detected, so the old conversation stayed in the mail. When the reply itself sits inside a quote container (Outlook/Thunderbird div.moz-cite-prefix), the mail is now cut at that header instead of showing the whole thread again. Plain text like “Am Montag treffen wir uns” is still never cut (a year is required).
+- 🇩🇪 **APK + Web: die Zitat-Kopfzeile wird in mehr Schreibweisen erkannt** – zweistellige Jahreszahlen („22.12.26“) und „hat … geschrieben“ wurden nicht erkannt, dadurch blieb der alte Verlauf in der Mail stehen. Steht die Antwort selbst in einem Zitat-Container (Outlook/Thunderbird div.moz-cite-prefix), wird jetzt an dieser Kopfzeile geschnitten statt die ganze Unterhaltung erneut zu zeigen. Normaler Text wie „Am Montag treffen wir uns“ wird weiterhin nie abgeschnitten (ein Jahr ist Pflicht).
+
 ## 1.98.5 · Build 139
 - 🇬🇧 **APK: quoted text is now trimmed in the code, like the browser** – mails whose own answer sits inside a quote container (e.g. div.moz-cite-prefix, Outlook/Thunderbird) were fully hidden by CSS, leaving only the old quote visible. Now everything from the first quote container to the end is cut; if no real text remains, the whole mail is shown. Also: mails loaded afterwards (e.g. from Sent) now load their body too – before, only the spinner turned there.
 - 🇩🇪 **APK: Zitate werden jetzt wie im Browser im CODE gekürzt** – Mails, deren eigene Antwort in einem Zitat-Container steht (z. B. div.moz-cite-prefix, Outlook/Thunderbird), wurden per CSS komplett ausgeblendet, es blieb nur das alte Zitat sichtbar. Jetzt wird ab dem ersten Zitat-Container bis zum Ende geschnitten; bleibt kein echter Text übrig, erscheint die ganze Mail. Außerdem: nachgeladene Mails (z. B. aus „Gesendet“) laden jetzt ebenfalls ihren Inhalt – vorher drehte sich dort nur der Ladekreis.
