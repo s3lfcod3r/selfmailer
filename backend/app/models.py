@@ -549,7 +549,8 @@ class FolderNotify(SQLModel, table=True):
 
 
 class DeviceToken(SQLModel, table=True):
-    """FCM-Gerätetoken eines Users (für Google-Push an die Android-App)."""
+    """Push-Gerät eines Users: FCM-Token (platform "android") oder Web-Push
+    (platform "webpush", dann ist ``token`` die Zieladresse beim Push-Dienst)."""
 
     id: int | None = Field(default=None, primary_key=True)
     user_id: int = Field(index=True, foreign_key="user.id")
@@ -559,6 +560,9 @@ class DeviceToken(SQLModel, table=True):
     # Oeffentlicher RSA-Schluessel des Geraets (X.509 DER, base64) fuer die
     # verschluesselte Vorschau im Push (seit 1.98.2). Leer = alte App.
     preview_key: str = ""
+    # Web-Push: Schlüssel des Geräts (RFC 8291), base64url. Leer bei FCM.
+    p256dh: str = ""
+    auth_secret: str = ""
     created_at: dt.datetime = Field(default_factory=_now)
 
 

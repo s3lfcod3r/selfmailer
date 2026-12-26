@@ -100,31 +100,42 @@ def _device_data(row: DeviceToken, data: dict[str, str], preview: dict | None) -
     return out
 
 
-def _send_all(session: Session, user_id: int, data: dict[str, str], preview: dict | None = None) -> None:
+def _error_text(resp: httpx.Response) -> str:
+    """Lesbarer Grund aus Googles Antwort, z. B. "SenderId mismatch"."""
+    try:
+        return str(resp.json()["error"]["message"])[:200]
+    except (ValueError, KeyError, TypeError):
+        return resp.text[:200]
+
+
+def _send_all(session: Session, user_id: int, data: dict[str, str], preview: dict | None = None) -> list[str]:
     """Sendet eine DATA-ONLY-FCM-Nachricht an alle Geräte des Users (best-effort).
 
     Data-only (kein notification-Block) → die App baut die Benachrichtigung in
     onMessageReceived selbst, mit STABILER ID, und kann sie damit auch wieder
     entfernen (Auto-Aufräumen). High-Priority, damit es auch im Hintergrund ankommt.
     ``preview`` (Klartext) wird nie so verschickt, nur je Geraet verschluesselt.
+    Rueckgabe: Fehlertexte von Google (leer = alles gut), fuer den Test-Push.
     """
     sa = _load_sa()
     if not enabled() or sa is None:
-        return
+        return []
     rows = list(session.exec(select(DeviceToken).where(
-        DeviceToken.user_id == user_id, DeviceToken.session_id != ""
+        DeviceToken.user_id == user_id, DeviceToken.session_id != "",
+        DeviceToken.platform != "webpush",
     )).all())
     if not rows:
-        return
+        return []
     try:
         access = _access_token(sa)
     except Exception:  # noqa: BLE001
         logger.warning("FCM: Access-Token holen fehlgeschlagen", exc_info=True)
-        return
+        return ["Anmeldung bei Google fehlgeschlagen (Dienstkonto pruefen)"]
 
     url = f"https://fcm.googleapis.com/v1/projects/{sa['project_id']}/messages:send"
     headers = {"Authorization": f"Bearer {access}", "Content-Type": "application/json"}
     dead: list[DeviceToken] = []
+    errors: list[str] = []
     for row in rows:
         msg = {"message": {"token": row.token, "data": _device_data(row, data, preview),
                            "android": {"priority": "high"}}}
@@ -134,12 +145,15 @@ def _send_all(session: Session, user_id: int, data: dict[str, str], preview: dic
                 dead.append(row)
             elif resp.status_code >= 400:
                 logger.warning("FCM send %s: %s", resp.status_code, resp.text[:200])
+                errors.append(f"{resp.status_code}: {_error_text(resp)}")
         except Exception:  # noqa: BLE001
+            errors.append("Google nicht erreichbar")
             logger.warning("FCM send fehlgeschlagen (user_id=%s)", user_id, exc_info=True)
     for row in dead:
         session.delete(row)
     if dead:
         session.commit()
+    return errors
 
 
 def notify(
@@ -152,7 +166,7 @@ def notify(
     uid: str | None = None,
     uidvalidity: int | None = None,
     preview: dict | None = None,
-) -> None:
+) -> list[str]:
     """Neue-Mail-Push (data-only). ``preview`` siehe push_preview.build_payload."""
     data: dict[str, str] = {"type": "mail", "title": title, "body": body}
     if account_id is not None:
@@ -162,7 +176,7 @@ def notify(
     if uid and uidvalidity:
         data["uid"] = uid
         data["uidvalidity"] = str(uidvalidity)
-    _send_all(session, user_id, data, preview)
+    return _send_all(session, user_id, data, preview)
 
 
 def push_refresh(session: Session, user_id: int) -> None:

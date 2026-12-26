@@ -859,6 +859,14 @@ def _greife_zu(key: str, folder: str, limit: int) -> "_Conn | None":
     return None
 
 
+# Hintergrund-Ablaeufe, die NEUE Mails finden sollen. Bleibt der Ordner auf einer
+# Pool-Verbindung ausgewaehlt, zeigt der Server dort neue Mails erst nach einem
+# Kommando, das den Stand auffrischt: Dovecot beantwortet UID SEARCH noch mit dem
+# alten Stand. Der IDLE-Durchlauf fand die gemeldete Mail dann nicht, Push kam eine
+# Mail zu spaet. Nur hier eine Runde NOOP - Nutzer-Aktionen bleiben ohne.
+_AUFFRISCHEN_OPS = frozenset({"sync-idle", "sync-hintergrund", "apply_rules", "apply_rules-neu"})
+
+
 @contextmanager
 def _mailbox(
     account: MailAccount, password: str, folder: str = "INBOX", *, read_fallback: bool = False,
@@ -906,7 +914,10 @@ def _mailbox(
     try:
         # _ensure_box MUSS im try stehen: scheitert es, nachdem conn.box gesetzt
         # wurde (z. B. folder.set wirft), liefe sonst kein Cleanup.
+        vorher = conn.box if conn.folder == folder else None
         box = _ensure_box(conn, account, login, password, folder)
+        if vorher is not None and box is vorher and op in _AUFFRISCHEN_OPS:
+            box.client.noop()
         yield box
         conn.last_used = time.monotonic()
     except Exception:

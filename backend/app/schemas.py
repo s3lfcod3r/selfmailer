@@ -808,6 +808,9 @@ class DeviceTokenIn(BaseModel):
     session_id: str = Field(default="", max_length=128)
     # Oeffentlicher Geraete-Schluessel fuer die verschluesselte Push-Vorschau.
     preview_key: str = Field(default="", max_length=1024)
+    # Web-Push (platform "webpush"): Geräteschlüssel nach RFC 8291.
+    p256dh: str = Field(default="", max_length=128)
+    auth: str = Field(default="", max_length=64)
 
 
 # ---- Export-Feed-Token --------------------------------------------------

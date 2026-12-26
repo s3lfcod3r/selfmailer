@@ -17,6 +17,7 @@ from ..dav.client import DavUrlError, lan_scope, post_pinned
 from ..models import CachedMessage, MailAccount, PushConfig
 from . import fcm as fcm_mod
 from . import push_preview
+from . import webpush as webpush_mod
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +89,12 @@ def push_new_mail(session: Session, account: MailAccount, folder: str, count: in
                        preview=vorschau)
     except Exception:  # noqa: BLE001 - FCM ist best-effort
         logger.warning("FCM-Push fehlgeschlagen (user_id=%s)", account.user_id, exc_info=True)
+    try:
+        webpush_mod.notify(session, account.user_id, "SelfMailer", "Neue E-Mail",
+                           account_id=account.id, folder=folder, uid=uid, uidvalidity=generation,
+                           preview=vorschau)
+    except Exception:  # noqa: BLE001 - Web-Push ist best-effort
+        logger.warning("Web-Push fehlgeschlagen (user_id=%s)", account.user_id, exc_info=True)
 
 
 def push_refresh(session: Session, user_id: int) -> None:
@@ -97,3 +104,7 @@ def push_refresh(session: Session, user_id: int) -> None:
         fcm_mod.push_refresh(session, user_id)
     except Exception:  # noqa: BLE001 - best-effort
         logger.warning("FCM-Refresh fehlgeschlagen (user_id=%s)", user_id, exc_info=True)
+    try:
+        webpush_mod.push_refresh(session, user_id)
+    except Exception:  # noqa: BLE001 - best-effort
+        logger.warning("Web-Push-Refresh fehlgeschlagen (user_id=%s)", user_id, exc_info=True)

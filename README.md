@@ -6,7 +6,7 @@
 *Selbstgehosteter Mehrbenutzer-Mailclient — mit Kalender, Kontakten, Notizen, nativer Android-App und Echtzeit-Sync.*
 
 [![Build](https://github.com/s3lfcod3r/selfmailer/actions/workflows/ci.yml/badge.svg)](https://github.com/s3lfcod3r/selfmailer/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.100.1-33A78C)
+![Version](https://img.shields.io/badge/version-1.101.0-33A78C)
 ![License](https://img.shields.io/badge/license-All%20rights%20reserved-8A9CAA)
 ![Backend](https://img.shields.io/badge/backend-FastAPI-1F7763)
 ![Web](https://img.shields.io/badge/web-React%20%2B%20Vite-43D3AD)
@@ -29,7 +29,7 @@ A single Docker container that is **not a mail server** — it's a **client** fo
 
 Part of the **Self** family (SelfAuthenticator, SelfArchiver, SelfDashboard …) — same design system, same deploy style (GHCR → Unraid).
 
-> **TL;DR** — IMAP/SMTP mail client · calendar/contacts/notes · web + native Android · live cross-device sync · 3 notification options (FCM / ntfy / background) · 2FA · single container · no external DB.
+> **TL;DR** — IMAP/SMTP mail client · calendar/contacts/notes · web + native Android · live cross-device sync · instant notifications without Firebase (Web Push / ntfy / background) · 2FA · single container · no external DB.
 
 ### 📑 Table of contents
 
@@ -67,7 +67,7 @@ Part of the **Self** family (SelfAuthenticator, SelfArchiver, SelfDashboard …)
 - **CalDAV / CardDAV** pull from external servers (Nextcloud, Synology …) + subscribable **ICS / vCard** export feeds
 
 **🔔 Notifications — you choose**
-- **FCM (Google Push)** — instant, no persistent notification (like Gmail/Synology)
+- **Web Push (Google)** — instant, **zero setup**, no Firebase project; your server sends straight to your phone, encrypted
 - **ntfy** — self-hosted push, no Google
 - **Background check** — ~1 min, zero setup
 - **Per account, per folder** — pick exactly which mailboxes notify you
@@ -122,35 +122,49 @@ For real newsletters, the **Unsubscribe** button (same settings page) is the cle
                  │  + event bus     │  in-memory pub/sub → live sync
                  └────────┬─────────┘
         ┌──────────┬──────┴───────┬──────────────┬───────────┐
-       IMAP       SMTP     CalDAV / CardDAV      FCM         ntfy
-   (read mail) (send mail) (cal & contacts) (Google push) (self-hosted)
+       IMAP       SMTP     CalDAV / CardDAV   Web Push       ntfy
+   (read mail) (send mail) (cal & contacts)   (Google)   (self-hosted)
 ```
 
 <a id="en-notifications"></a>
 
 ### 🔔 Notifications
 
-Pick a method in **Settings → E-mail notifications** (web *user menu → 🔔* / app *Settings*). The server can drive **all three** in parallel — e.g. FCM on your main phone, ntfy on a de-Googled one.
+Switch it on in the app under **Settings → E-mail notifications** — done. By default the app picks the best method itself (**Automatic**); under **Method** you can choose one by hand. The server can drive all of them in parallel, e.g. Web Push on your main phone and ntfy on a de-Googled one.
 
 | Method | Latency | Persistent notification | Needs |
 |---|---|---|---|
-| **FCM (Google Push)** | instant | none | Firebase project + Google Play Services |
+| **Google, straight from your server (Web Push)** — default | instant | none | Google Play Services, nothing to set up |
 | **ntfy** | instant | none (the ntfy app holds one connection for all apps) | ntfy container + ntfy app |
-| **Background check** | ~1 min | yes (Android requirement for a foreground service) | nothing |
+| **App checks every minute** | ~1 min | yes (Android requirement for a foreground service) | nothing, works without Google |
+| **Google via Firebase (FCM)** | instant | none | an app built with **your own** Firebase project, see below |
 
 **Per folder:** under *Choose folders* you pick, per account, which folders trigger a push.
 
 <details>
-<summary><b>Setup — FCM (Google Push)</b></summary>
+<summary><b>Google push without Firebase (Web Push) — how it works</b></summary>
 
-1. Create a free **Firebase** project at <https://console.firebase.google.com>.
-2. **Add Android app** with package name `com.selfmailer.viewer` → download **`google-services.json`** (goes into the app build).
-3. Project settings → **Service accounts** → **Generate new private key** → download the JSON.
-4. Put that JSON on the server as `…/selfmailer/data/fcm-service-account.json` and set
+- **No setup, no Google account for the server, no `google-services.json`.** Works with the ready-made APK (server and app **1.101.0** or newer).
+- The server derives its own key pair from `SELFMAILER_SECRET`. There is no extra key file to create or back up.
+- Sender, subject and account name are **end-to-end encrypted** between your server and your phone. Google only delivers the message and cannot read it.
+- The server needs outgoing **HTTPS to `fcm.googleapis.com`**. It does not have to be reachable from the internet — LAN/VPN only is fine.
+- Until the registration is confirmed, the app checks every minute by itself, so nothing gets lost silently.
+- Check it with **Send test push**: if something is wrong, the app shows the real reason.
+</details>
+
+<details>
+<summary><b>Setup — Google via Firebase (FCM), only for self-built apps</b></summary>
+
+> ⚠️ **This does not work with the ready-made APK.** It belongs to the developer's Firebase project, so your own service account is refused with `403 SenderId mismatch`. Use **Web Push** instead — same speed, no setup.
+>
+> Already set `SELFMAILER_FCM_CREDENTIALS` for the ready-made APK? Remove it and restart the container, or pick **Google, straight from your own server** under **Method** — otherwise the app stays on Firebase.
+
+With an app built against **your** Firebase project (package name `com.selfmailer.viewer`):
+
+1. Firebase console → Project settings → **Service accounts** → **Generate new private key** → download the JSON (same project as the app).
+2. Put that JSON on the server as `…/selfmailer/data/fcm-service-account.json` and set
    `SELFMAILER_FCM_CREDENTIALS=/data/fcm-service-account.json` → restart the container.
-5. In the app: notifications on → **Google Push (FCM)** → pick folders → use **Send test push** to verify.
-
-> The push payload is intentionally minimal ("2 new e-mails"); the app fetches the actual content from **your** server, so Google never sees mail bodies.
+3. In the app: **Method** → **Google via Firebase** → pick folders → **Send test push** to verify.
 </details>
 
 <details>
@@ -158,7 +172,7 @@ Pick a method in **Settings → E-mail notifications** (web *user menu → 🔔*
 
 1. Run an **ntfy** container (e.g. `binwiederhier/ntfy serve`, host port `8095` → container `80`, `NTFY_BASE_URL=http://<host>:8095`).
 2. Install the **ntfy app**, add your server, subscribe to the topic SelfMailer shows you.
-3. In SelfMailer: notifications on → **ntfy** → enter the URL → **Save & enable** → pick folders.
+3. In SelfMailer: notifications on → **Method** → **Own ntfy server** → enter the URL → **Save & enable** → pick folders.
 </details>
 
 <a id="en-live-sync"></a>
@@ -206,7 +220,7 @@ Environment variables, all with the prefix `SELFMAILER_`.
 |---|---|---|---|
 | `SELFMAILER_SECRET` | ✅ | – | JWT signing **and** at-rest encryption of mailbox passwords (≥ 32 chars). **Do not change after setup.** |
 | `SELFMAILER_DB_PATH` | – | `/data/selfmailer.db` | SQLite path |
-| `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Firebase service-account JSON for Google push. Empty/missing = FCM off. |
+| `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Only for apps built with your own Firebase project. Not needed for Web Push. Empty/missing = FCM off. |
 | `SELFMAILER_TRANSLATE_URL` | – | – | Self-hosted LibreTranslate URL for in-app translation (e.g. `http://192.168.1.10:5000`). Empty = off (button hidden). |
 | `SELFMAILER_TRANSLATE_API_KEY` | – | – | Optional API key, only if your LibreTranslate instance requires one |
 | `SELFMAILER_ADMIN_TOKEN` | – | – | If set, first-run admin setup requires this token. Without it, setup only works from your own network (LAN/VPN) |
@@ -260,7 +274,7 @@ A real native client (`android/SelfMailer.apk`) — **not** a web-view wrapper. 
 - **Drafts are kept** (encrypted locally) even after app-lock or restart
 - **Contacts**: import from / export to the phone, optional two-way sync
 - **Biometric app-lock** (face / fingerprint / device PIN), unread accent markers
-- **Notifications**: FCM / ntfy / background — your choice, per folder
+- **Notifications**: Web Push / ntfy / background / Firebase — your choice, per folder
 - Talks to the same `/api/v1` as the web UI; server URL entered on first launch
 
 <a id="en-api"></a>
@@ -276,7 +290,7 @@ Base path `/api/v1`, authentication via JWT Bearer. Interactive docs: `http://<h
 | **Mail** | `mail/{id}/folders[/counts]`, `mail/{id}/messages`, `…/{uid}`, `…/flags`, `…/move`, `…/send`, `…/transfer`, `…/batch-*` |
 | **Organizer** | `calendar/events`, `contacts`, `notes`, `tasks` |
 | **DAV / Feeds** | `dav/accounts`, `feeds/token`, `calendar/export.ics`, `contacts/export.vcf` |
-| **Push** | `push` (ntfy), `push/folders` (per-account folders), `push/device` (FCM tokens), `push/test` |
+| **Push** | `push` (ntfy), `push/folders` (per-account folders), `push/webpush` (public key), `push/device` (Web Push / FCM devices), `push/test` |
 | **Live** | `events/stream` (Server-Sent Events) |
 | **Dashboard** | `dashboard/summary` (bundled unseen counts) |
 
@@ -290,7 +304,7 @@ Base path `/api/v1`, authentication via JWT Bearer. Interactive docs: `http://<h
 - **Revocable sessions**: logout, password/2FA changes and admin locks revoke tokens, SSE access and push registrations; **CSRF protection** for cookie sessions
 - **JWT** pinned to `HS256/384/512`; the 2FA intermediate token grants no access
 - **Rate limiting** on login/2FA/setup; defensive response headers; API responses `Cache-Control: no-store`; **anti-enumeration** dummy hash
-- **SSRF guard** with IP pinning on DAV pull, ntfy, translation and unsubscribe (loopback/link-local/cloud-metadata always blocked; unsubscribe only to public addresses); DAV credentials stay bound to their origin
+- **SSRF guard** with IP pinning on DAV pull, ntfy, Web Push, translation and unsubscribe (loopback/link-local/cloud-metadata always blocked; unsubscribe only to public addresses); DAV credentials stay bound to their origin
 - **Container**: non-root (uid 99), app code read-only, no Linux capabilities (`no-new-privileges`, `cap-drop=ALL`), base images pinned by digest, **Trivy** image scan and dependency audits in CI
 - **Virus scan** never reports “clean” without a real scan — errors and oversized files are marked “not checked”
 - Android: `allowBackup=false`, token in the **Android Keystore**, hardened mail-HTML WebView (no JavaScript, no form submission), FileProvider with path-traversal check
@@ -306,8 +320,8 @@ Security update history → [CHANGELOG.md](CHANGELOG.md) (entries marked 🔒).
 |---|---|
 | Backend | FastAPI · SQLModel · SQLite (WAL) · httpx · aiosmtplib · imap-tools · PyJWT |
 | Web | React · Vite · TypeScript · EventSource (SSE) |
-| App | Kotlin · Jetpack Compose · OkHttp · WorkManager · Firebase Messaging · BiometricPrompt |
-| Push | FCM (Google) · ntfy (self-hosted) |
+| App | Kotlin · Jetpack Compose · OkHttp · WorkManager · UnifiedPush · Firebase Messaging · BiometricPrompt |
+| Push | Web Push (RFC 8030/8291/8292) · ntfy (self-hosted) · FCM |
 | Deploy | Docker (multi-stage, non-root) · GHCR · Unraid |
 
 <a id="en-development"></a>
@@ -338,7 +352,7 @@ cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest 
 - [x] Calendar · Contacts · Notes · Tasks · CalDAV/CardDAV + ICS/vCard feeds
 - [x] 2FA / TOTP · filter rules · cross-account transfer · multi-select · search filters
 - [x] Native Android app (Synology-style, biometric lock)
-- [x] Notifications: **FCM** + **ntfy** + background, per account & folder
+- [x] Notifications: **Web Push** (no Firebase) + **ntfy** + background + FCM, per account & folder
 - [x] **Live sync** (SSE) between web clients **and** the Android app (foreground)
 - [x] Calendar month grid in the app
 - [x] Mailbox cleanup · saved views · phone contact import/export/sync
@@ -358,7 +372,7 @@ Ein einzelner Docker-Container, der **kein Mailserver** ist — sondern ein **Cl
 
 Teil der **Self**-Familie (SelfAuthenticator, SelfArchiver, SelfDashboard …) — gleiches Design-System, gleicher Deploy-Stil (GHCR → Unraid).
 
-> **Kurz** — IMAP/SMTP-Mailclient · Kalender/Kontakte/Notizen · Web + native Android · Live-Sync zwischen Geräten · 3 Benachrichtigungswege (FCM / ntfy / Hintergrund) · 2FA · ein Container · keine externe DB.
+> **Kurz** — IMAP/SMTP-Mailclient · Kalender/Kontakte/Notizen · Web + native Android · Live-Sync zwischen Geräten · Sofort-Benachrichtigungen ohne Firebase (Web-Push / ntfy / Hintergrund) · 2FA · ein Container · keine externe DB.
 
 ### 📑 Inhaltsverzeichnis
 
@@ -396,7 +410,7 @@ Teil der **Self**-Familie (SelfAuthenticator, SelfArchiver, SelfDashboard …) �
 - **CalDAV-/CardDAV**-Abgleich mit externen Servern (Nextcloud, Synology …) + abonnierbare **ICS-/vCard**-Feeds
 
 **🔔 Benachrichtigungen — du wählst**
-- **FCM (Google-Push)** — sofort, keine Dauer-Benachrichtigung (wie Gmail/Synology)
+- **Web-Push (Google)** — sofort, **ohne Einrichtung**, kein Firebase-Projekt; dein Server sendet verschlüsselt direkt an dein Handy
 - **ntfy** — selbstgehosteter Push, kein Google
 - **Hintergrund-Prüfung** — ~1 Min, keine Einrichtung nötig
 - **Pro Konto, pro Ordner** — du wählst genau, welche Postfächer benachrichtigen
@@ -451,35 +465,49 @@ Bei echten Newslettern ist der **Abmelden**-Knopf (gleiche Einstellungsseite) de
                  │  + Event-Bus     │  In-Memory-Pub/Sub → Live-Sync
                  └────────┬─────────┘
         ┌──────────┬──────┴───────┬──────────────┬───────────┐
-       IMAP       SMTP     CalDAV / CardDAV      FCM         ntfy
-  (Mail lesen) (Mail senden) (Kal. & Kontakte) (Google-Push) (selbstgehostet)
+       IMAP       SMTP     CalDAV / CardDAV   Web-Push       ntfy
+  (Mail lesen) (Mail senden) (Kal. & Kontakte)   (Google)   (selbstgehostet)
 ```
 
 <a id="de-benachrichtigungen"></a>
 
 ### 🔔 Benachrichtigungen
 
-Methode unter **Einstellungen → E-Mail-Benachrichtigungen** wählen (Web *Benutzermenü → 🔔* / App *Einstellungen*). Der Server bedient **alle drei** parallel — z. B. FCM aufs Haupt-Handy, ntfy auf ein Handy ohne Google.
+In der App unter **Einstellungen → E-Mail-Benachrichtigungen** einschalten — fertig. Die App wählt den besten Weg selbst (**Automatisch**); unter **Verfahren** kannst du ihn von Hand festlegen. Der Server bedient alle Wege parallel — z. B. Web-Push aufs Haupt-Handy, ntfy auf ein Handy ohne Google.
 
-| Methode | Latenz | Dauer-Benachrichtigung | Voraussetzung |
+| Verfahren | Latenz | Dauer-Benachrichtigung | Voraussetzung |
 |---|---|---|---|
-| **FCM (Google-Push)** | sofort | keine | Firebase-Projekt + Google-Play-Dienste |
+| **Google, direkt vom eigenen Server (Web-Push)** — Standard | sofort | keine | Google-Play-Dienste, nichts einzurichten |
 | **ntfy** | sofort | keine (die ntfy-App hält eine Verbindung für alle Apps) | ntfy-Container + ntfy-App |
-| **Hintergrund-Prüfung** | ~1 Min | ja (Android-Pflicht für einen Vordergrund-Dienst) | nichts |
+| **App prüft jede Minute** | ~1 Min | ja (Android-Pflicht für einen Vordergrund-Dienst) | nichts, geht ohne Google |
+| **Google über Firebase (FCM)** | sofort | keine | eine mit **deinem eigenen** Firebase-Projekt gebaute App, siehe unten |
 
 **Pro Ordner:** unter *Ordner auswählen* legst du je Konto fest, welche Ordner einen Push auslösen.
 
 <details>
-<summary><b>Einrichtung — FCM (Google-Push)</b></summary>
+<summary><b>Google-Push ohne Firebase (Web-Push) — so funktioniert es</b></summary>
 
-1. Kostenloses **Firebase**-Projekt anlegen: <https://console.firebase.google.com>.
-2. **Android-App hinzufügen** mit Paketname `com.selfmailer.viewer` → **`google-services.json`** herunterladen (kommt in den App-Build).
-3. Projekteinstellungen → **Dienstkonten** → **Neuen privaten Schlüssel generieren** → JSON herunterladen.
-4. Diese JSON auf dem Server als `…/selfmailer/data/fcm-service-account.json` ablegen und
+- **Keine Einrichtung, kein Google-Konto für den Server, keine `google-services.json`.** Geht mit der fertigen APK (Server und App ab **1.101.0**).
+- Der Server leitet sein Schlüsselpaar aus `SELFMAILER_SECRET` ab. Es gibt keine zusätzliche Schlüsseldatei, die du anlegen oder sichern musst.
+- Absender, Betreff und Kontoname sind zwischen deinem Server und deinem Handy **Ende-zu-Ende verschlüsselt**. Google stellt die Meldung nur zu und kann sie nicht lesen.
+- Der Server braucht ausgehendes **HTTPS zu `fcm.googleapis.com`**. Er muss nicht aus dem Internet erreichbar sein — nur LAN/VPN genügt.
+- Bis die Anmeldung bestätigt ist, prüft die App selbst jede Minute. So geht nichts still verloren.
+- Prüfen mit **Test-Push senden**: Klemmt etwas, zeigt die App den echten Grund.
+</details>
+
+<details>
+<summary><b>Einrichtung — Google über Firebase (FCM), nur für selbst gebaute Apps</b></summary>
+
+> ⚠️ **Mit der fertigen APK geht das nicht.** Sie gehört zum Firebase-Projekt des Entwicklers, dein eigenes Dienstkonto wird deshalb mit `403 SenderId mismatch` abgelehnt. Nimm stattdessen **Web-Push** — genauso schnell, ohne Einrichtung.
+>
+> `SELFMAILER_FCM_CREDENTIALS` für die fertige APK schon gesetzt? Entferne es und starte den Container neu, oder wähle unter **Verfahren** **Google, direkt vom eigenen Server** — sonst bleibt die App bei Firebase.
+
+Mit einer App, die gegen **dein** Firebase-Projekt gebaut ist (Paketname `com.selfmailer.viewer`):
+
+1. Firebase-Konsole → Projekteinstellungen → **Dienstkonten** → **Neuen privaten Schlüssel generieren** → JSON herunterladen (gleiches Projekt wie die App).
+2. Diese JSON auf dem Server als `…/selfmailer/data/fcm-service-account.json` ablegen und
    `SELFMAILER_FCM_CREDENTIALS=/data/fcm-service-account.json` setzen → Container neu starten.
-5. In der App: Benachrichtigungen an → **Google-Push (FCM)** → Ordner wählen → mit **Test-Push senden** prüfen.
-
-> Der Push-Inhalt ist bewusst minimal („2 neue E-Mails“); die App holt die Details direkt von **deinem** Server — Google sieht keine Mail-Inhalte.
+3. In der App: **Verfahren** → **Google über Firebase** → Ordner wählen → mit **Test-Push senden** prüfen.
 </details>
 
 <details>
@@ -487,7 +515,7 @@ Methode unter **Einstellungen → E-Mail-Benachrichtigungen** wählen (Web *Benu
 
 1. **ntfy**-Container starten (z. B. `binwiederhier/ntfy serve`, Host-Port `8095` → Container `80`, `NTFY_BASE_URL=http://<host>:8095`).
 2. **ntfy-App** installieren, Server eintragen, das in SelfMailer angezeigte Thema abonnieren.
-3. In SelfMailer: Benachrichtigungen an → **ntfy** → URL eintragen → **Speichern & aktivieren** → Ordner wählen.
+3. In SelfMailer: Benachrichtigungen an → **Verfahren** → **Eigener ntfy-Server** → URL eintragen → **Speichern & aktivieren** → Ordner wählen.
 </details>
 
 <a id="de-live-sync"></a>
@@ -535,7 +563,7 @@ Umgebungsvariablen, alle mit dem Präfix `SELFMAILER_`.
 |---|---|---|---|
 | `SELFMAILER_SECRET` | ✅ | – | JWT-Signatur **und** Verschlüsselung der gespeicherten Postfach-Passwörter (≥ 32 Zeichen). **Nach der Einrichtung nicht ändern.** |
 | `SELFMAILER_DB_PATH` | – | `/data/selfmailer.db` | SQLite-Pfad |
-| `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Firebase-Service-Account-JSON für Google-Push. Leer/fehlend = FCM aus. |
+| `SELFMAILER_FCM_CREDENTIALS` | – | `/data/fcm-service-account.json` | Nur für Apps mit eigenem Firebase-Projekt. Für Web-Push nicht nötig. Leer/fehlend = FCM aus. |
 | `SELFMAILER_TRANSLATE_URL` | – | – | URL einer selbstgehosteten LibreTranslate-Instanz für die Übersetzung in der App (z. B. `http://192.168.1.10:5000`). Leer = aus (Button ausgeblendet). |
 | `SELFMAILER_TRANSLATE_API_KEY` | – | – | Optionaler API-Key, nur falls deine LibreTranslate-Instanz einen verlangt |
 | `SELFMAILER_ADMIN_TOKEN` | – | – | Wenn gesetzt, verlangt die Ersteinrichtung diesen Token. Ohne ihn geht die Ersteinrichtung nur aus dem eigenen Netz (LAN/VPN) |
@@ -589,7 +617,7 @@ Ein echter nativer Client (`android/SelfMailer.apk`) — **kein** WebView-Wrappe
 - **Entwürfe bleiben erhalten** (lokal verschlüsselt), auch nach App-Sperre oder Neustart
 - **Kontakte**: Import vom / Export aufs Handy, optional Sync in beide Richtungen
 - **Biometrische App-Sperre** (Gesicht / Fingerabdruck / Geräte-PIN), farbige Markierung für Ungelesenes
-- **Benachrichtigungen**: FCM / ntfy / Hintergrund — deine Wahl, pro Ordner
+- **Benachrichtigungen**: Web-Push / ntfy / Hintergrund / Firebase — deine Wahl, pro Ordner
 - Nutzt dieselbe `/api/v1` wie die Web-Oberfläche; Server-URL beim ersten Start eingeben
 
 <a id="de-api"></a>
@@ -605,7 +633,7 @@ Basispfad `/api/v1`, Anmeldung per JWT Bearer. Interaktive Doku: `http://<host>:
 | **Mail** | `mail/{id}/folders[/counts]`, `mail/{id}/messages`, `…/{uid}`, `…/flags`, `…/move`, `…/send`, `…/transfer`, `…/batch-*` |
 | **Organizer** | `calendar/events`, `contacts`, `notes`, `tasks` |
 | **DAV / Feeds** | `dav/accounts`, `feeds/token`, `calendar/export.ics`, `contacts/export.vcf` |
-| **Push** | `push` (ntfy), `push/folders` (Ordner je Konto), `push/device` (FCM-Tokens), `push/test` |
+| **Push** | `push` (ntfy), `push/folders` (Ordner je Konto), `push/webpush` (öffentlicher Schlüssel), `push/device` (Web-Push-/FCM-Geräte), `push/test` |
 | **Live** | `events/stream` (Server-Sent Events) |
 | **Dashboard** | `dashboard/summary` (gebündelte Ungelesen-Zähler) |
 
@@ -619,7 +647,7 @@ Basispfad `/api/v1`, Anmeldung per JWT Bearer. Interaktive Doku: `http://<host>:
 - **Widerrufbare Sitzungen**: Logout, Passwort-/2FA-Änderungen und Admin-Sperren widerrufen Tokens, SSE-Zugriff und Push-Registrierungen; **CSRF-Schutz** für Cookie-Sitzungen
 - **JWT** fest auf `HS256/384/512`; der 2FA-Zwischentoken gewährt keinen Zugriff
 - **Rate-Limiting** bei Login/2FA/Einrichtung; defensive Response-Header; API-Antworten mit `Cache-Control: no-store`; **Schutz gegen Nutzer-Ausspähung** (Dummy-Hash)
-- **SSRF-Schutz** mit IP-Pinning bei DAV-Abgleich, ntfy, Übersetzung und Abmelden (Loopback/Link-Local/Cloud-Metadaten immer blockiert; Abmelden nur an öffentliche Adressen); DAV-Zugangsdaten bleiben am Origin
+- **SSRF-Schutz** mit IP-Pinning bei DAV-Abgleich, ntfy, Web-Push, Übersetzung und Abmelden (Loopback/Link-Local/Cloud-Metadaten immer blockiert; Abmelden nur an öffentliche Adressen); DAV-Zugangsdaten bleiben am Origin
 - **Container**: ohne Root (uid 99), App-Code schreibgeschützt, keine Linux-Sonderrechte (`no-new-privileges`, `cap-drop=ALL`), Basis-Images per Digest festgelegt, **Trivy**-Image-Scan und Abhängigkeits-Audits in der CI
 - **Virenscan** meldet nie „sauber" ohne echten Scan — Fehler und zu große Dateien gelten als „nicht geprüft"
 - Android: `allowBackup=false`, Token im **Android-Keystore**, gehärtete Mail-HTML-WebView (kein JavaScript, keine Formulare), FileProvider mit Path-Traversal-Prüfung
@@ -635,8 +663,8 @@ Verlauf der Sicherheitsupdates → [CHANGELOG.md](CHANGELOG.md) (Einträge mit �
 |---|---|
 | Backend | FastAPI · SQLModel · SQLite (WAL) · httpx · aiosmtplib · imap-tools · PyJWT |
 | Web | React · Vite · TypeScript · EventSource (SSE) |
-| App | Kotlin · Jetpack Compose · OkHttp · WorkManager · Firebase Messaging · BiometricPrompt |
-| Push | FCM (Google) · ntfy (selbstgehostet) |
+| App | Kotlin · Jetpack Compose · OkHttp · WorkManager · UnifiedPush · Firebase Messaging · BiometricPrompt |
+| Push | Web-Push (RFC 8030/8291/8292) · ntfy (selbstgehostet) · FCM |
 | Deploy | Docker (Multi-Stage, ohne Root) · GHCR · Unraid |
 
 <a id="de-entwicklung"></a>
@@ -667,7 +695,7 @@ cd backend && pip install -r requirements.txt -r requirements-dev.txt && pytest 
 - [x] Kalender · Kontakte · Notizen · Aufgaben · CalDAV/CardDAV + ICS/vCard-Feeds
 - [x] 2FA / TOTP · Filterregeln · kontoübergreifend übertragen · Mehrfachauswahl · Suchfilter
 - [x] Native Android-App (Synology-Stil, biometrische Sperre)
-- [x] Benachrichtigungen: **FCM** + **ntfy** + Hintergrund, pro Konto & Ordner
+- [x] Benachrichtigungen: **Web-Push** (ohne Firebase) + **ntfy** + Hintergrund + FCM, pro Konto & Ordner
 - [x] **Live-Sync** (SSE) zwischen Web-Clients **und** der Android-App (Vordergrund)
 - [x] Kalender-Monatsansicht in der App
 - [x] Postfach aufräumen · gespeicherte Ansichten · Handykontakte importieren/exportieren/abgleichen

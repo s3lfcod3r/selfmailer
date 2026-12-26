@@ -12,6 +12,7 @@ from ..core.lan_policy import private_blocked_for
 from ..dav.client import DavUrlError, lan_scope, post_pinned, validate_external_url
 from ..mail import fcm as fcm_mod
 from ..mail import push_preview
+from ..mail import webpush as webpush_mod
 from ..models import DeviceToken, FolderNotify, MailAccount, PushConfig, User
 from ..schemas import DeviceTokenIn, FolderNotifyIn, PushConfigIn, PushConfigOut
 from .deps import get_current_user
@@ -108,7 +109,24 @@ def set_notify_folders(
     return sorted(wanted)
 
 
-# ---- FCM-Gerätetokens (Google-Push) ------------------------------------
+# ---- Geräte: Web-Push und FCM (Google-Push) ----------------------------
+@router.get("/webpush")
+def webpush_info(user: User = Depends(get_current_user)) -> dict:
+    """Schlüssel, mit dem sich die App beim Push-Dienst anmeldet. ``fcm_enabled``
+    sagt der App, ob dieser Server zusätzlich Firebase eingerichtet hat."""
+    return {"key": webpush_mod.public_key(), "fcm_enabled": fcm_mod.enabled()}
+
+
+def _check_webpush(data: DeviceTokenIn, user: User) -> None:
+    if not data.token.startswith("https://") or not webpush_mod.valid_keys(data.p256dh, data.auth):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Web-Push-Anmeldung ungültig")
+    try:
+        # Der Server ruft diese Adresse später selbst auf -> SSRF-Prüfung wie bei ntfy.
+        validate_external_url(data.token, block_private=private_blocked_for(user.id))
+    except DavUrlError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Web-Push-Adresse nicht erlaubt") from exc
+
+
 @router.post("/device", status_code=status.HTTP_204_NO_CONTENT)
 def register_device(
     data: DeviceTokenIn,
@@ -118,13 +136,20 @@ def register_device(
     """Registriert/aktualisiert den FCM-Token dieses Geräts für den User."""
     if not data.token.strip():
         return
+    if data.platform == webpush_mod.PLATFORM:
+        _check_webpush(data, user)
     # Erst schreiben: SQLite serialisiert dadurch konkurrierende Registrierungen.
     # Ein Gerät gehört immer nur zur zuletzt angemeldeten Sitzung, nie zwei Usern.
     session.execute(delete(DeviceToken).where(DeviceToken.token == data.token))
     # Unbrauchbarer Schluessel -> leer: das Geraet bekommt dann den alten leeren Push.
     session.add(DeviceToken(user_id=user.id, token=data.token, platform=data.platform,
                             session_id=data.session_id,
-                            preview_key=push_preview.normalize_public_key(data.preview_key)))
+                            preview_key=push_preview.normalize_public_key(data.preview_key),
+                            p256dh=data.p256dh, auth_secret=data.auth))
+    session.flush()
+    # Alte Anmeldungen nicht endlos sammeln: jedes Geraet kostet je Mail einen Versand.
+    for old in webpush_mod.devices(session, user.id)[:-webpush_mod.MAX_DEVICES_PER_USER]:
+        session.delete(old)
     session.commit()
 
 
@@ -139,12 +164,23 @@ def test_push(
     cfg = session.exec(select(PushConfig).where(PushConfig.user_id == user.id)).first()
     fcm_on = fcm_mod.enabled()
     ntfy_on = bool(cfg and cfg.enabled and cfg.ntfy_url and cfg.topic)
+    web = webpush_mod.devices(session, user.id)
+    web_count, errors = len(web), []
 
-    if fcm_on and tokens:
+    if fcm_on and len(tokens) > web_count:
         try:
-            fcm_mod.notify(session, user.id, "SelfMailer Test", "Push funktioniert ✅")
+            errors += fcm_mod.notify(session, user.id, "SelfMailer Test", "Push funktioniert ✅")
         except Exception:  # noqa: BLE001
             logger.warning("Test-FCM fehlgeschlagen (user_id=%s)", user.id, exc_info=True)
+            errors.append("FCM-Versand fehlgeschlagen")
+    elif len(tokens) > web_count:
+        errors.append("Firebase ist auf diesem Server nicht eingerichtet - in der App ein anderes Verfahren wählen")
+    if web:
+        try:
+            errors += webpush_mod.notify(session, user.id, "SelfMailer Test", "Push funktioniert ✅")
+        except Exception:  # noqa: BLE001
+            logger.warning("Test-Web-Push fehlgeschlagen (user_id=%s)", user.id, exc_info=True)
+            errors.append("Web-Push-Versand fehlgeschlagen")
     if ntfy_on and cfg is not None:
         try:
             # SSRF-Schutz mit IP-Pinning (prüft + verbindet zur geprüften IP).
@@ -156,7 +192,8 @@ def test_push(
         except Exception:  # noqa: BLE001
             logger.warning("Test-ntfy fehlgeschlagen (user_id=%s)", user.id, exc_info=True)
 
-    return {"fcm_enabled": fcm_on, "device_tokens": len(tokens), "ntfy_configured": ntfy_on}
+    return {"fcm_enabled": fcm_on, "device_tokens": len(tokens), "ntfy_configured": ntfy_on,
+            "webpush_devices": web_count, "errors": errors}
 
 
 @router.delete("/device", status_code=status.HTTP_204_NO_CONTENT)

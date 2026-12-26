@@ -169,6 +169,19 @@ def post_pinned(url: str, *, json: object | None = None, timeout: float | httpx.
         return _pinned_request(client, "POST", url, json=json)
 
 
+def post_pinned_bytes(url: str, body: bytes, *, headers: dict[str, str],
+                      timeout: float | httpx.Timeout = 10.0) -> httpx.Response:
+    """Wie post_pinned, aber mit Rohdaten und eigenen Headern (Web-Push).
+
+    Nur https: der Absender-Nachweis im Header darf nie im Klartext reisen.
+    IPv4 bevorzugt, weil Docker-Bridge-Netze meist kein IPv6 haben."""
+    if urlparse(url).scheme != "https":
+        raise DavUrlError("Web-Push nur ueber https")
+    resolved = _resolve_validated(url, prefer_ipv4=True)
+    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+        return _pinned_request(client, "POST", url, content=body, headers=headers, resolved=resolved)
+
+
 def post_pinned_form(url: str, data: dict[str, str], *, timeout: float | httpx.Timeout = 10.0) -> httpx.Response:
     """Wie post_pinned, aber als Formular (application/x-www-form-urlencoded).
 

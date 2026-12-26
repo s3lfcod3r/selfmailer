@@ -27,6 +27,7 @@ from .config import get_settings
 # HKDF-Domain-Trennung: gleiche Master-Quelle, unabhängige Unterschlüssel.
 _FERNET_INFO = b"selfmailer-fernet-v1"
 _JWT_INFO = b"selfmailer-jwt-v1"
+_VAPID_INFO = b"selfmailer-vapid-v1"
 
 
 def _hkdf(info: bytes, length: int = 32) -> bytes:
@@ -49,6 +50,12 @@ def _fernet() -> MultiFernet:
 def jwt_key() -> bytes:
     """HMAC-Schlüssel für die JWT-Signatur — per HKDF unabhängig vom Fernet-Key."""
     return _hkdf(_JWT_INFO)
+
+
+def vapid_seed() -> bytes:
+    """Ausgangswert fuer den Web-Push-Schluessel (mail/webpush.py), unabhaengig von
+    Fernet- und JWT-Schluessel."""
+    return _hkdf(_VAPID_INFO, 48)
 
 
 def encrypt(plaintext: str) -> str:
