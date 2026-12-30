@@ -50,7 +50,6 @@ export const en = {
   "mail.virusFound": "Virus found in attachment",
   "mail.virusBlocked": "Download blocked.",
   "mail.virusUnchecked": "Not checked for viruses",
-  "mail.scanUnavailable": "The virus scanner is not reachable right now. Download the attachment unchecked anyway?",
   "mail.unsubscribe": "Unsubscribe",
   "mail.unsubPrompt": "This newsletter offers one-click unsubscribe.",
   "mail.unsubVerified": "Sender verified",

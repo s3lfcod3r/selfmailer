@@ -48,7 +48,6 @@ export const nl: Dict = {
   "mail.virusFound": "Virus gevonden in bijlage",
   "mail.virusBlocked": "Download geblokkeerd.",
   "mail.virusUnchecked": "Niet op virussen gecontroleerd",
-  "mail.scanUnavailable": "De virusscanner is nu niet bereikbaar. De bijlage toch ongecontroleerd downloaden?",
   "mail.unsubscribe": "Afmelden",
   "mail.unsubPrompt": "Deze nieuwsbrief biedt afmelden in één klik.",
   "mail.unsubVerified": "Afzender geverifieerd",

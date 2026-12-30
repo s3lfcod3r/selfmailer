@@ -1,5 +1,5 @@
 import { lazy, Suspense, memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { api, ApiError, copyText, download, downloadAttachment, type Account, type MsgHeader, type MsgDetail, type AuthInfo, type TransferResult, type FolderCount, type SearchResult, type MailLabel, type ScheduledMail, type ContactAvatar } from "../lib/api";
+import { api, ApiError, copyText, download, type Account, type MsgHeader, type MsgDetail, type AuthInfo, type TransferResult, type FolderCount, type SearchResult, type MailLabel, type ScheduledMail, type ContactAvatar } from "../lib/api";
 import { useLang } from "../lib/i18n";
 import { promptDialog, confirmDialog } from "../lib/dialog";
 import { buildFolderTree, specialKind, SPECIAL_ICON, type FolderNode } from "../lib/folders";
@@ -2156,12 +2156,12 @@ export function Mail({ active = true, search = "", filter, pollMin = 5, blockIma
     }
   }
 
-  // Anhang laden — mit Virenscan (Einstellungen → Sicherheit): ist der Scanner
-  // gerade nicht erreichbar, nur nach Rückfrage ungeprüft. Ein Virusfund (403)
-  // kommt als Fehlermeldung zurück und lässt sich nicht übergehen.
+  // Anhang laden — mit Virenscan (Einstellungen → Sicherheit): ein Virusfund (403)
+  // oder ein nicht prüfbarer Inhalt (503) kommt als Fehlermeldung mit dem konkreten
+  // Servergrund zurück und lässt sich nicht übergehen (kein ungeprüfter Download).
   async function attDownload(path: string) {
     try {
-      await downloadAttachment(path, async (reason) => await confirmDialog(`${reason}\n\n${t("mail.scanUnavailable")}`));
+      await download(path);
     } catch (e) {
       setErr((e as Error).message);
     }

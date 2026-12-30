@@ -19,6 +19,7 @@ from .core.config import get_settings
 from .core.db import init_db
 from .core.logfilter import install_secret_log_filter
 from .mail import timing as mail_timing
+from .mail import scan as mail_scan
 from .api import (
     accounts,
     admin,
@@ -121,7 +122,7 @@ async def lifespan(app: FastAPI):
 # Server-Version: mit README-Badge, Git-Tag und frontend/package*.json abstimmen.
 # Die WebUI zeigt sie über /api/health an. Reine Backend-Releases brauchen keine
 # neue APK; dann die kompatible Android-Version ausdrücklich im Release nennen.
-APP_VERSION = "1.101.0"
+APP_VERSION = "1.103.1"
 
 # Öffentliche API-Docs (Swagger/ReDoc/OpenAPI-Schema) in Produktion abschalten —
 # reduziert die Angriffsfläche/Info-Preisgabe; die WebUI/APK brauchen sie nicht.
@@ -133,6 +134,21 @@ app = FastAPI(
     redoc_url=None,
     openapi_url=None,
 )
+
+
+@app.exception_handler(mail_scan.ScanBlocked)
+async def scan_blocked_handler(request: Request, exc: mail_scan.ScanBlocked) -> JSONResponse:
+    """403/503 beim gesperrten Download/Export mit maschinenlesbarem Grund.
+
+    ``detail`` bleibt ein verstandlicher Text; ``scan_reason`` und
+    ``scan_status`` stehen zusaetzlich auf der obersten JSON-Ebene, damit
+    Browser und App den konkreten Grund (Virus gefunden, Datei zu gross,
+    Virenscanner nicht erreichbar, nicht lesbar) direkt anzeigen koennen.
+    """
+    return JSONResponse(
+        {"detail": exc.detail, "scan_reason": exc.scan_reason, "scan_status": exc.scan_status},
+        status_code=exc.status_code,
+    )
 
 # Hard-Limit fürs rohe Request. Große Uploads (Anhänge) werden anhand von
 # Content-Length früh abgewiesen, BEVOR der Body in den Speicher gelesen wird.
@@ -305,7 +321,7 @@ app.include_router(settings_api.router)
 
 # Build-Marker: erlaubt von außen zu prüfen, welche Version wirklich LÄUFT
 # (Image gezogen != Container neu erstellt). Bei jedem relevanten Deploy erhöhen.
-APP_BUILD = "2026-12-26-v1.101.0"
+APP_BUILD = "2026-12-30-v1.103.1"
 
 
 @app.get("/api/health")

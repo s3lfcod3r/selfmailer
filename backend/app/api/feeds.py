@@ -34,6 +34,7 @@ import time
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
+from sqlalchemy import or_, update
 from sqlmodel import Session, select
 
 from ..core.config import get_settings
@@ -139,15 +140,46 @@ def _touch(ft: FeedToken, kind: str, session: Session) -> None:
     FEED_TOKEN_TTL_DAYS OHNE Nutzung ab. Ein fester Ablauf haette jede
     Dashboard-Kachel und jedes Handy-Kalender-Abo nach 180 Tagen still
     abgeschaltet; so fallen nur vergessene Token weg.
+
+    Das Update ist an den gelesenen Hash und ein noch gueltiges Ablaufdatum
+    gebunden. Ein parallel committeter Widerruf oder eine Rotation fuehrt
+    deshalb zu keinem Schreibzugriff. Ein veraltetes ORM-Objekt kann einen
+    Widerruf dadurch nicht mehr rueckgaengig machen. _resolve prueft danach
+    den gespeicherten Stand erneut.
     """
     now = utc_now()
-    field = "last_used_at" if kind == "read" else "write_last_used_at"
-    last = _aware(getattr(ft, field, None))
+    last_field = "last_used_at" if kind == "read" else "write_last_used_at"
+    expiry_field = "expires_at" if kind == "read" else "write_expires_at"
+    hash_field = "token" if kind == "read" else "write_token"
+    ft_id = ft.id
+    hashed = getattr(ft, hash_field)
+    if ft_id is None or hashed is None:
+        return
+    last = _aware(getattr(ft, last_field, None))
     if last is not None and (now - last).total_seconds() < _LAST_USED_MIN_INTERVAL_S:
         return
-    setattr(ft, field, now)
-    setattr(ft, "expires_at" if kind == "read" else "write_expires_at", _expiry())
-    session.add(ft)
+
+    # Die initiale SELECT-Transaktion beenden, damit ein zwischenzeitlich
+    # committeter Widerruf in der folgenden UPDATE-Bedingung sichtbar ist.
+    session.commit()
+    expiry_column = getattr(FeedToken, expiry_field)
+    hash_column = getattr(FeedToken, hash_field)
+    session.execute(
+        update(FeedToken)
+        .where(
+            FeedToken.id == ft_id,
+            hash_column == hashed,
+            # NULL bleibt fuer sehr alte Bestandszeilen wie bisher gueltig;
+            # ein Widerruf setzt das Datum dagegen ausdrücklich in die
+            # Vergangenheit und scheitert an dieser Bedingung.
+            or_(expiry_column.is_(None), expiry_column > now),
+        )
+        .values({
+            last_field: now,
+            expiry_field: now + dt.timedelta(days=FEED_TOKEN_TTL_DAYS),
+        })
+        .execution_options(synchronize_session=False)
+    )
     session.commit()
 
 
@@ -178,8 +210,10 @@ def _warn_write_token_on_read(ft: FeedToken) -> None:
 def _resolve(token: str, session: Session, *, write_only: bool) -> User | None:
     """Loest einen Feed-Token zu einem aktiven User auf (oder None).
 
-    write_only=True: NUR der Schreib-Token zaehlt. Sonst zaehlen beide, der
-    Schreib-Token wird dabei aber protokolliert (Befund 2).
+    write_only=True: NUR der Schreib-Token zaehlt. Sonst zaehlen beide; der
+    Schreib-Token wird dabei protokolliert (Befund 2). Vor der Rueckgabe wird
+    Token und User erneut gelesen, damit ein zwischenzeitlicher Widerruf oder
+    eine Rotation den bereits aufgeloesten Request nicht als gueltig stehen laesst.
     """
     if not token:
         return None
@@ -202,8 +236,28 @@ def _resolve(token: str, session: Session, *, write_only: bool) -> User | None:
         return None
     if kind == "write" and not write_only:
         _warn_write_token_on_read(ft)
+
+    ft_id = ft.id
+    user_id = ft.user_id
     _touch(ft, kind, session)
-    return user
+
+    # Auch wenn _touch wegen der Drosselung keinen Schreibvorgang gemacht hat,
+    # muss ein parallel committeter Widerruf sichtbar werden. Der Commit beendet
+    # den lesenden Snapshot; expire_all erzwingt frische Daten fuer die Pruefung.
+    session.commit()
+    session.expire_all()
+    current = session.get(FeedToken, ft_id)
+    if current is None:
+        return None
+    current_hash = current.token if kind == "read" else current.write_token
+    if current_hash != hashed:
+        return None
+    if _expired(current.expires_at if kind == "read" else current.write_expires_at):
+        return None
+    current_user = session.get(User, user_id)
+    if current_user is None or not current_user.is_active:
+        return None
+    return current_user
 
 
 def user_for_feed_token(token: str, session: Session) -> User | None:
@@ -214,6 +268,24 @@ def user_for_feed_token(token: str, session: Session) -> User | None:
 def user_for_write_token(token: str, session: Session) -> User | None:
     """Loest NUR einen gueltigen SCHREIB-Token zu einem aktiven User auf (sonst None)."""
     return _resolve(token, session, write_only=True)
+
+
+def revoke_feed_tokens(user: User, session: Session) -> None:
+    """Macht alle Feed-Token-Zeilen des Users sofort ungueltig.
+
+    Der vorhandene Ablauf-Mechanismus wird auf einen Zeitpunkt in der
+    Vergangenheit gesetzt. Die Hashes und die Token-Zeilen bleiben erhalten;
+    die normalen Rotations-Endpunkte ersetzen Hash und Ablaufdatum danach
+    wieder. Ein fehlender Token-Eintrag ist nichts zu widerrufen.
+    """
+    toks = session.exec(select(FeedToken).where(FeedToken.user_id == user.id)).all()
+    if not toks:
+        return
+    revoked = utc_now() - dt.timedelta(seconds=1)
+    for ft in toks:
+        ft.expires_at = revoked
+        ft.write_expires_at = revoked
+        session.add(ft)
 
 
 def _pick_token(header_token: str, query_token: str) -> str:

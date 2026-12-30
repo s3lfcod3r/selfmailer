@@ -48,7 +48,6 @@ export const fr: Dict = {
   "mail.virusFound": "Virus trouvé dans la pièce jointe",
   "mail.virusBlocked": "Téléchargement bloqué.",
   "mail.virusUnchecked": "Non analysé",
-  "mail.scanUnavailable": "L’antivirus est injoignable pour le moment. Télécharger quand même la pièce jointe sans analyse ?",
   "mail.unsubscribe": "Se désinscrire",
   "mail.unsubPrompt": "Cette newsletter propose une désinscription en un clic.",
   "mail.unsubVerified": "Expéditeur vérifié",

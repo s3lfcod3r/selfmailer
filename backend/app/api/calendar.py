@@ -163,7 +163,7 @@ def list_events(
 def _persist_event(data: EventCreate, user: User, session: Session) -> CalendarEvent:
     """Legt einen Termin im lokalen Store an und schreibt ihn optional in einen
     Google-Kalender zurück (Zwei-Wege-Push). Kern von ``POST /events`` — nur per
-    vollem Login (Cookie/Bearer) erreichbar; ein Feed-Token ist read-only."""
+    Login (Cookie/Bearer) oder SCHREIB-Token erreichbar; der LESE-Token ist read-only."""
     if data.end < data.start:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Ende liegt vor Beginn")
     ev = CalendarEvent(
@@ -391,8 +391,8 @@ def delete_event(
 # ---------------------------------------------------------------------------
 # Externe Dashboard-Schnittstelle: wählbare Ziel-Kalender (Feed-Token-Auth)
 # ---------------------------------------------------------------------------
-# Lesende Endpunkte (Liste/Export/Ziel-Kalender) akzeptieren JEDEN Feed-Token
-# (feed_or_bearer_user), damit ein Dashboard ganz ohne Login POLLEN kann.
+# Lesende Endpunkte (Liste/Export/Ziel-Kalender) akzeptieren LESE- und
+# SCHREIB-Token (feed_or_bearer_user), damit ein Dashboard ganz ohne Login POLLEN kann.
 # SCHREIBEN (Anlegen/Ändern/Löschen, inkl. Google-Push) verlangt dagegen den
 # separaten SCHREIB-Token oder Login (feed_write_or_login) — der leck-anfällige
 # Lese-Token (steckt in Abo-URLs) darf NICHT schreiben. Diese Ziel-Kalender-Liste

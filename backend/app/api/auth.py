@@ -48,6 +48,7 @@ from ..schemas import (
     UserOut,
 )
 from .deps import get_current_user, request_token
+from .feeds import revoke_feed_tokens
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 
@@ -56,10 +57,9 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 # nicht verrät, ob der Benutzer existiert.
 _DUMMY_HASH = hash_password("selfmailer-timing-dummy-do-not-use")
 
-# Hinweis-Text (Befund 5): nach Passwortwechsel / 2FA-Abschalten / "überall
-# abmelden" werden die Feed-Token NICHT automatisch getauscht, weil das die
-# eingerichtete SelfDashboard-Kachel und jeden Abo-Link sofort stillegen
-# würde. Die UI zeigt diesen Text mit einem Link auf "Token rotieren".
+# Hinweis-Text: nach dem Passwortwechsel sind die Feed-Token bereits
+# widerrufen; nach 2FA-Abschalten / "ueberall abmelden" bleiben sie unberuehrt.
+# In beiden Faellen verweist der Text auf die normale Token-Rotation.
 _FEED_HINT = "Feed-Token jetzt rotieren?"
 
 
@@ -320,7 +320,7 @@ def change_password(
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> dict:
-    """Eigenes Passwort ändern: aktuelles Passwort prüfen, dann neu setzen."""
+    """Eigenes Passwort ändern und dabei beide Feed-Token widerrufen."""
     # Wie beim Login gegen Online-Brute-Force des aktuellen Passworts begrenzen.
     check_rate_limit(f"password:{user.id}", limit=5, window_s=300)
     if not verify_password(data.current_password, user.password_hash):
@@ -331,6 +331,7 @@ def change_password(
     # gestohlenem Token trotz neuem Passwort Zugriff.
     session.add(user)
     revoke_all(user, session)
+    revoke_feed_tokens(user, session)
     session.commit()
     session.refresh(user)
     # Der Aufrufer selbst soll nicht rausfliegen: frisches Token mit der neuen
@@ -339,9 +340,8 @@ def change_password(
     # er sich einmal neu anmelden (erwartetes Verhalten nach Passwortwechsel).
     token = create_access_token(user.username, user.role.value, user.token_version)
     set_session_cookie(response, token, request)
-    # Befund 5: Feed-Token werden ABSICHTLICH nicht automatisch rotiert — das
-    # würde eine eingerichtete SelfDashboard-Kachel und alle Abo-Links ohne
-    # Vorwarnung brechen. Stattdessen der Hinweis an die UI.
+    # Beide Feed-Token wurden mit dem Passwortwechsel widerrufen. Der Hinweis
+    # verweist auf die normale Rotation; alte Abo-/Dashboard-Links bleiben tot.
     return {"ok": True, "access_token": token, "feed_token_hint": _FEED_HINT}
 
 

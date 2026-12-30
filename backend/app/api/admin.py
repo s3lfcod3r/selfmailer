@@ -17,6 +17,7 @@ from ..core.sessions import revoke_all
 from ..models import User
 from ..schemas import PasswordReset, UserCreate, UserOut
 from .deps import require_admin
+from .feeds import revoke_feed_tokens
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -86,6 +87,7 @@ def reset_password(
     user.password_hash = hash_password(data.new_password)
     session.add(user)
     revoke_all(user, session)
+    revoke_feed_tokens(user, session)
     session.commit()
     session.refresh(user)
     return user

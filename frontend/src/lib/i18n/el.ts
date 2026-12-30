@@ -48,7 +48,6 @@ export const el: Dict = {
   "mail.virusFound": "Βρέθηκε ιός στο συνημμένο",
   "mail.virusBlocked": "Η λήψη αποκλείστηκε.",
   "mail.virusUnchecked": "Δεν ελέγχθηκε για ιούς",
-  "mail.scanUnavailable": "Ο έλεγχος ιών δεν είναι διαθέσιμος τώρα. Λήψη του συνημμένου χωρίς έλεγχο;",
   "mail.unsubscribe": "Διαγραφή",
   "mail.unsubPrompt": "Αυτό το ενημερωτικό προσφέρει διαγραφή με ένα κλικ.",
   "mail.unsubVerified": "Επαληθευμένος αποστολέας",

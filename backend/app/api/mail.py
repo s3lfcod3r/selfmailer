@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import hashlib
 import logging
 import os
 import re
@@ -174,6 +175,72 @@ def _account_secret(acc: MailAccount) -> str:
         return decrypt(acc.secret_enc)
     except ValueError:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Zugangsdaten nicht entschlüsselbar")
+
+
+def _virus_scan_required(user: User) -> bool:
+    """Nur dann vor Downloads pruefen, wenn Nutzer und Server ihn aktivieren."""
+    return security_mod.flag(user.id, "sec_virus_scan") and scan_mod.clamav_configured()
+
+
+# Verstaendliche Texte je maschinenlesbarem Grund (scan_reason). Die Antwort
+# traegt zusaetzlich die Felder scan_reason/scan_status, damit Browser und App
+# den konkreten Grund zuordnen koennen.
+_SCAN_GRUNDE = {
+    scan_mod.SCAN_REASON_TOO_LARGE: "Datei zu groß zum Virenscan – nicht prüfbar, Download gesperrt",
+    scan_mod.SCAN_REASON_SCANNER_UNREACHABLE: "Virenscanner nicht erreichbar – Download gesperrt",
+    scan_mod.SCAN_REASON_SCANNER_ERROR: "Virenscanner-Fehler – Download gesperrt",
+    scan_mod.SCAN_REASON_NOT_READABLE: "Datei nicht lesbar – Virenprüfung nicht möglich, Download gesperrt",
+    scan_mod.SCAN_REASON_EXPORT_CHANGED: "Export hat sich während der Prüfung geändert – Download gesperrt",
+    scan_mod.SCAN_REASON_EXPORT_ERROR: "Export nicht prüfbar – Download gesperrt",
+}
+
+
+def _raise_for_scan(befund: str, sig: str, account_id: int, meta: dict | None = None) -> None:
+    """Infiziert sperren (403); Fehler und uebersprungene Pruefung als 503.
+
+    ``meta`` identifiert bei Sammelexporten (mbox) die betroffene Mail in der
+    Fehlermeldung (Betreff, UID, Ordner, Absender). Es landet NUR im Antworttext
+    beim Nutzer, niemals in Logs — dort stehen nur account_id, uid, folder und
+    der Grund (Metadaten, keine privaten Mailinhalte).
+    """
+    if befund == "clean":
+        return
+    reason = scan_mod.reason_for(befund, sig)
+    if reason == scan_mod.SCAN_REASON_INFECTED:
+        code = status.HTTP_403_FORBIDDEN
+        detail = f"Virus gefunden ({sig}) – Download gesperrt"
+        logger.warning("Download gesperrt, Virus gefunden (account_id=%s, reason=%s): %s",
+                       account_id, reason, sig)
+    else:
+        code = status.HTTP_503_SERVICE_UNAVAILABLE
+        detail = _SCAN_GRUNDE.get(reason, _SCAN_GRUNDE[scan_mod.SCAN_REASON_SCANNER_ERROR])
+        logger.info("Download gesperrt, nicht prüfbar (account_id=%s, reason=%s, status=%s)",
+                    account_id, reason, befund)
+    if meta is not None:
+        # Eindeutige Mail-Identifikation fuer den Nutzer (mindestens Betreff+UID).
+        teile = [
+            f"Betreff: {meta.get('subject') or '(ohne Betreff)'}",
+            f"UID: {meta.get('uid') or '?'}",
+            f"Ordner: {meta.get('folder') or '?'}",
+        ]
+        if meta.get("from"):
+            teile.append(f"Absender: {meta['from']}")
+        detail = f"{detail} — {', '.join(teile)}"
+        logger.info("Export-Sperre identifiert Mail (account_id=%s, uid=%s, folder=%s, reason=%s)",
+                    account_id, meta.get("uid"), meta.get("folder"), reason)
+    raise scan_mod.ScanBlocked(code, detail, reason, befund)
+
+
+def _scan_message_or_raise(raw: bytes | str, account_id: int, meta: dict | None = None) -> None:
+    """Gemeinsame Pruefung fuer Raw- und mbox-Downloads."""
+    try:
+        befund, sig = scan_mod.scan_message(raw)
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - auch unerwartete Scannerfehler als 503
+        logger.info("Nachrichtenscan fehlgeschlagen (account_id=%s)", account_id, exc_info=True)
+        befund, sig = "error", "ClamAV-Fehler"
+    _raise_for_scan(befund, sig, account_id, meta=meta)
 
 
 @timing.measured("cache_generation")
@@ -976,6 +1043,8 @@ def message_raw(
                            **_generation_args(session, account_id, folder, uidvalidity))
     if raw is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Nachricht nicht gefunden")
+    if _virus_scan_required(user):
+        _scan_message_or_raise(raw, account_id)
     return Response(content=raw, media_type="text/plain; charset=utf-8")
 
 
@@ -986,33 +1055,182 @@ def attachment(
     index: int,
     folder: FolderParam = "INBOX",
     uidvalidity: int | None = None,
-    ungeprueft: bool = False,
+    # Entfernt seit 1.103.0: gab alten Clients die Moeglichkeit, bei 503
+    # "ungeprueft" nachzuladen. Nur ein tatsaechlich verlangter ungepruefter
+    # Download (true) wird bei aktivem Schutz mit 400 abgelehnt; false und
+    # fehlend laufen normal durch den Virenscan. Ungueltige oder leere Werte
+    # werden wie bisher von der Validierung mit 422 abgelehnt.
+    ungeprueft: bool | None = None,
     user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ) -> Response:
     acc = _account(account_id, user, session)
+    if ungeprueft and _virus_scan_required(user):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Der Parameter 'ungeprueft' wurde entfernt – Downloads erfolgen nur noch nach Virenprüfung.",
+        )
     result = imap_mod.get_attachment(acc, _account_secret(acc), uid, index, folder=folder,
                                      **_generation_args(session, account_id, folder, uidvalidity))
     if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Anhang nicht gefunden")
     filename, content_type, data = result
     headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename)}"}
-    # Virenscan vor dem Download (Einstellungen -> Sicherheit, 1.97.3).
-    if security_mod.flag(user.id, "sec_virus_scan") and scan_mod.clamav_configured():
-        befund, sig = scan_mod.scan_bytes(data)
+    # Virenscan vor dem Download (Einstellungen -> Sicherheit, seit 1.97.3).
+    # Jeder nicht saubere Befund sperrt; der konkrete Grund steht in detail
+    # plus den maschinenlesbaren Feldern scan_reason/scan_status.
+    if _virus_scan_required(user):
+        try:
+            befund, sig = scan_mod.scan_bytes(data)
+        except HTTPException:
+            raise
+        except Exception:  # noqa: BLE001 - Scannerfehler nie als clean freigeben
+            befund, sig = "error", "ClamAV-Fehler"
         try:
             kopf = cache_mod.read_header(session, account_id, folder, uid) or {}
             scan_mod.record_one(account_id, scan_mod.mail_key(kopf, folder, uid), index, filename, befund, sig)
         except Exception:  # noqa: BLE001 - Befund merken ist Zugabe
             pass
-        if befund == "infected":
-            logger.warning("Download gesperrt, Virus im Anhang (account_id=%s): %s", account_id, sig)
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"Virus gefunden ({sig}) – Download gesperrt")
-        if befund == "error" and not ungeprueft:
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE,
-                                "Virenscan gerade nicht möglich (ClamAV nicht erreichbar)")
-        headers["X-SelfMailer-Scan"] = "clean" if befund == "clean" else "unchecked"
+        _raise_for_scan(befund, sig, account_id)
+        headers["X-SelfMailer-Scan"] = "clean"
     return Response(content=data, media_type=_safer_attachment_type(content_type), headers=headers)
+
+
+def _streaming_mbox(
+    acc: MailAccount,
+    pw: str,
+    account_id: int,
+    folder: str,
+    limit: int,
+    response_headers: dict[str, str] | None = None,
+):
+    """Prueft den kompletten Export vor der Antwort und streamt danach.
+
+    Der erste Durchlauf verwirft seine mbox-Chunks und speichert nur Hashes
+    der sauberen Rohdaten und fertigen Blöcke sowie deren Reihenfolge und
+    Gesamtlänge. Scan- und Lesefehler werden dadurch vor Response-Start als
+    403/503 sichtbar. Der zweite Durchlauf prüft die Hashes erneut und gibt nur
+    bereits geprüfte Bytes aus; der ganze Export wird nicht zwischengespeichert.
+    Die Content-Length
+    macht einen später abgebrochenen zweiten Durchlauf als unvollständig
+    erkennbar, statt ihn als normales Exportende erscheinen zu lassen.
+    """
+    geprueft: list[bytes] = []
+    gepruefte_bloecke: list[bytes] = []
+    export_laenge = 0
+
+    def export_nicht_pruefbar(exc: Exception) -> scan_mod.ScanBlocked:
+        """Kontrollierter 503 fuer Exportfehler: unlesbare Nachricht oder sonstiger."""
+        if isinstance(exc, imap_mod.MboxUnlesbar):
+            return scan_mod.ScanBlocked(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                "Export nicht vollständig prüfbar (unlesbare Nachricht) – Download gesperrt",
+                scan_mod.SCAN_REASON_NOT_READABLE, "error")
+        return scan_mod.ScanBlocked(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            _SCAN_GRUNDE[scan_mod.SCAN_REASON_EXPORT_ERROR],
+            scan_mod.SCAN_REASON_EXPORT_ERROR, "error")
+
+    def scan_und_merken(raw: bytes, meta: dict) -> None:
+        # meta benennt die Mail im Fehlerfall (Betreff, UID, Ordner, Absender).
+        _scan_message_or_raise(raw, account_id, meta=meta)
+        geprueft.append(hashlib.sha256(raw).digest())
+
+    try:
+        for chunk in imap_mod.iter_mbox(
+            acc, pw, folder=folder, limit=limit, scan=scan_und_merken,
+        ):
+            export_laenge += len(chunk)
+            gepruefte_bloecke.append(hashlib.sha256(chunk).digest())
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - Exportfehler vorher als 503
+        logger.info("mbox-Export nicht prüfbar (account_id=%s)", account_id, exc_info=True)
+        raise export_nicht_pruefbar(exc) from exc
+
+    if response_headers is not None:
+        # Nur Metadaten, keine Exportdaten: Ein späterer Fehler im zweiten
+        # Durchlauf erzeugt dadurch einen nachweislich unvollständigen Body.
+        response_headers["Content-Length"] = str(export_laenge)
+
+    naechster = 0
+
+    def export_geaendert(meta: dict | None = None) -> scan_mod.ScanBlocked:
+        # Geänderte, neue, fehlende oder neu sortierte Daten sind nicht durch
+        # den ersten Scan abgedeckt und duerfen nicht ungeprueft ausgegeben
+        # werden. Bei bekannter Mail steht die Identifikation im Text.
+        detail = _SCAN_GRUNDE[scan_mod.SCAN_REASON_EXPORT_CHANGED]
+        if meta is not None:
+            teile = [
+                f"Betreff: {meta.get('subject') or '(ohne Betreff)'}",
+                f"UID: {meta.get('uid') or '?'}",
+                f"Ordner: {meta.get('folder') or '?'}",
+            ]
+            if meta.get("from"):
+                teile.append(f"Absender: {meta['from']}")
+            detail = f"{detail} — {', '.join(teile)}"
+        return scan_mod.ScanBlocked(
+            status.HTTP_503_SERVICE_UNAVAILABLE, detail,
+            scan_mod.SCAN_REASON_EXPORT_CHANGED, "error",
+        )
+
+    def pruefe_erkannt(raw: bytes, meta: dict) -> None:
+        nonlocal naechster
+        if (naechster >= len(geprueft)
+                or hashlib.sha256(raw).digest() != geprueft[naechster]):
+            raise export_geaendert(meta)
+        naechster += 1
+
+    roh_chunks = iter(imap_mod.iter_mbox(
+        acc, pw, folder=folder, limit=limit, scan=pruefe_erkannt,
+    ))
+    naechster_block = 0
+
+    def gepruefte_chunks():
+        nonlocal naechster_block
+        for chunk in roh_chunks:
+            if (naechster_block >= len(gepruefte_bloecke)
+                    or hashlib.sha256(chunk).digest() != gepruefte_bloecke[naechster_block]):
+                # Auch die fertige mbox-Zeile und Blockzusammensetzung muss
+                # mit dem geprüften ersten Durchlauf übereinstimmen.
+                raise export_geaendert()
+            naechster_block += 1
+            yield chunk
+
+    chunks = iter(gepruefte_chunks())
+    try:
+        first = next(chunks)
+    except StopIteration:
+        if naechster != len(geprueft) or naechster_block != len(gepruefte_bloecke):
+            raise export_geaendert()
+        return iter(())
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001 - Exportfehler kontrolliert als 503
+        logger.info("mbox-Export nicht prüfbar (account_id=%s)", account_id, exc_info=True)
+        raise export_nicht_pruefbar(exc) from exc
+
+    def generate():
+        yield first
+        try:
+            yield from chunks
+        except HTTPException:
+            # Nicht schlucken: Der ungeprüfte Rest darf nicht als normales
+            # Exportende behandelt werden. Scanfehler wurden bereits vorher
+            # im kompletten Prüfdurchlauf erkannt.
+            logger.info("mbox-Export nach gesendeten Bytes abgebrochen (account_id=%s)", account_id)
+            raise
+        except Exception as exc:  # noqa: BLE001 - auch nach Antwortstart kontrolliert abbrechen
+            logger.info("mbox-Export nach gesendeten Bytes abgebrochen (account_id=%s)",
+                        account_id, exc_info=True)
+            raise export_nicht_pruefbar(exc) from exc
+        if naechster != len(geprueft) or naechster_block != len(gepruefte_bloecke):
+            # Auch ein still ausgelassener Datensatz am Ende ist kein
+            # erfolgreiches Exportende. Content-Length macht diesen Fall an
+            # einer echten HTTP-Verbindung zusätzlich als Abbruch sichtbar.
+            raise export_geaendert()
+
+    return generate()
 
 
 @router.get("/{account_id}/export.mbox")
@@ -1028,10 +1246,15 @@ def export_mbox(
     _reject_ctrl(folder)
     pw = _account_secret(acc)
     fname = quote(f"{folder.replace('/', '_')}.mbox")
+    headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{fname}"}
+    if _virus_scan_required(user):
+        body = _streaming_mbox(acc, pw, account_id, folder, limit, response_headers=headers)
+    else:
+        body = imap_mod.iter_mbox(acc, pw, folder=folder, limit=limit)
     return StreamingResponse(
-        imap_mod.iter_mbox(acc, pw, folder=folder, limit=limit),
+        body,
         media_type="application/mbox",
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{fname}"},
+        headers=headers,
     )
 
 

@@ -48,7 +48,6 @@ export const pl: Dict = {
   "mail.virusFound": "Znaleziono wirusa w załączniku",
   "mail.virusBlocked": "Pobieranie zablokowane.",
   "mail.virusUnchecked": "Nie sprawdzono antywirusem",
-  "mail.scanUnavailable": "Skaner antywirusowy jest teraz nieosiągalny. Mimo to pobrać załącznik bez sprawdzenia?",
   "mail.unsubscribe": "Wypisz się",
   "mail.unsubPrompt": "Ten newsletter oferuje wypisanie jednym kliknięciem.",
   "mail.unsubVerified": "Nadawca zweryfikowany",

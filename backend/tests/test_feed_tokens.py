@@ -14,10 +14,13 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import logging
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
+from sqlmodel import Session
 
+from app.api import feeds
 from app.core.db import engine
 
 _PW = "feed-supersecret-123"
@@ -180,6 +183,104 @@ def test_lesetoken_darf_nicht_schreiben(client, admin):
     assert r.status_code == 200, r.text
 
 
+def test_eigener_passwortwechsel_widerruft_beide_feed_tokens(client, admin):
+    name = "feedpasswort@self"
+    neues_passwort = "feed-neues-passwort-123"
+    kopf = _nutzer(client, admin, name)
+    lese = _frischer_lesetoken(client, kopf)
+    schreib = _frischer_schreibtoken(client, kopf)
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 200
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": schreib}).status_code == 200
+
+    # Ein falsches aktuelles Passwort darf nichts widerrufen.
+    r = client.post("/api/v1/auth/password", headers=kopf, json={
+        "current_password": "falsch", "new_password": neues_passwort,
+    })
+    assert r.status_code == 400
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 200
+
+    r = client.post("/api/v1/auth/password", headers=kopf, json={
+        "current_password": _PW, "new_password": neues_passwort,
+    })
+    assert r.status_code == 200, r.text
+    assert r.json()["access_token"]
+    client.cookies.clear()
+
+    # Beide alten Feed-Token sind nach dem Passwortwechsel ungueltig.
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 401
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": schreib}).status_code == 401
+
+    # Neuer Login und die normale Rotation funktionieren weiterhin.
+    r = client.post("/api/v1/auth/login", json={
+        "username": name, "password": neues_passwort,
+    })
+    assert r.status_code == 200, r.text
+    neuer_kopf = {"Authorization": "Bearer " + r.json()["access_token"]}
+    client.cookies.clear()
+    neue_lese = _frischer_lesetoken(client, neuer_kopf)
+    neue_schreib = _frischer_schreibtoken(client, neuer_kopf)
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": neue_lese}).status_code == 200
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": neue_schreib}).status_code == 200
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 401
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": schreib}).status_code == 401
+
+
+def test_admin_passwort_reset_widerruft_beide_feed_tokens(client, admin):
+    name = "feedadminreset@self"
+    neues_passwort = "feed-admin-neues-passwort-123"
+    kopf = _nutzer(client, admin, name)
+    r = client.get("/api/v1/auth/me", headers=kopf)
+    assert r.status_code == 200, r.text
+    user_id = r.json()["id"]
+    lese = _frischer_lesetoken(client, kopf)
+    schreib = _frischer_schreibtoken(client, kopf)
+
+    r = client.patch(f"/api/v1/admin/users/{user_id}/password", headers=admin,
+                     json={"new_password": neues_passwort})
+    assert r.status_code == 200, r.text
+    client.cookies.clear()
+
+    # Auch ein admin-seitiger Reset entwertet Lese- und Schreib-Zugang.
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 401
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": schreib}).status_code == 401
+    assert client.post("/api/v1/auth/login", json={
+        "username": name, "password": _PW,
+    }).status_code == 401
+
+    # Mit dem neuen Passwort kann sich der Nutzer anmelden und beide Token
+    # normal neu rotieren.
+    r = client.post("/api/v1/auth/login", json={
+        "username": name, "password": neues_passwort,
+    })
+    assert r.status_code == 200, r.text
+    neuer_kopf = {"Authorization": "Bearer " + r.json()["access_token"]}
+    client.cookies.clear()
+    neue_lese = _frischer_lesetoken(client, neuer_kopf)
+    neue_schreib = _frischer_schreibtoken(client, neuer_kopf)
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": neue_lese}).status_code == 200
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": neue_schreib}).status_code == 200
+
+
+def test_login_bleibt_auf_lese_und_schreibpfad_gueltig(client, admin):
+    kopf = _nutzer(client, admin, "feedloginpfad@self")
+    assert client.get("/api/v1/dashboard/summary", headers=kopf).status_code == 200
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers=kopf).status_code == 200
+
+
 def test_bestandstoken_ueberlebt_die_migration(client, admin):
     """Befund 3, Rueckwaertskompatibilitaet: ein Klartext-Token aus 1.95.x wird
     beim Start gehasht UEBERNOMMEN - der eingerichtete Abo-Link und die Kachel
@@ -257,3 +358,107 @@ def test_nutzung_verschiebt_den_ablauf(client, leser):
     if neu.tzinfo is None:
         neu = neu.replace(tzinfo=dt.timezone.utc)
     assert neu > dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=170)
+
+
+@pytest.mark.parametrize("kind", ["read", "write"])
+@pytest.mark.parametrize("password_weg", ["eigen", "admin"])
+def test_verspaeteter_touch_hebt_widerruf_nicht_auf(
+    client, admin, monkeypatch, kind, password_weg
+):
+    """Aufloesen -> Passwortwechsel committen -> altes _touch ausfuehren.
+
+    Der Hook ersetzt keine Logik: er steuert nur die Reihenfolge. Der echte
+    Passwort-Endpunkt widerruft in einer anderen Session, danach laeuft das
+    urspruengliche _touch mit dem bereits geladenen FeedToken-Objekt weiter.
+    """
+    name = f"feedrace-{kind}-{password_weg}@self"
+    neues_passwort = f"feed-race-neu-{kind}-{password_weg}-123"
+    kopf = _nutzer(client, admin, name)
+    lese = _frischer_lesetoken(client, kopf)
+    schreib = _frischer_schreibtoken(client, kopf)
+    roh = lese if kind == "read" else schreib
+    r = client.get("/api/v1/auth/me", headers=kopf)
+    assert r.status_code == 200, r.text
+    user_id = r.json()["id"]
+
+    original_touch = feeds._touch
+
+    def touch_mit_widerruf(ft, touch_kind, session):
+        assert touch_kind == kind
+        if password_weg == "eigen":
+            antwort = client.post("/api/v1/auth/password", headers=kopf, json={
+                "current_password": _PW, "new_password": neues_passwort,
+            })
+        else:
+            antwort = client.patch(
+                f"/api/v1/admin/users/{user_id}/password",
+                headers=admin, json={"new_password": neues_passwort},
+            )
+        assert antwort.status_code == 200, antwort.text
+        return original_touch(ft, touch_kind, session)
+
+    monkeypatch.setattr(feeds, "_touch", touch_mit_widerruf)
+    with Session(engine) as session:
+        if kind == "read":
+            user = feeds.user_for_feed_token(roh, session)
+        else:
+            user = feeds.user_for_write_token(roh, session)
+        assert user is None, "Der vor dem Widerruf aufgeloeste Request darf nicht gueltig bleiben"
+    client.cookies.clear()
+
+    # Beide alten Token bleiben ungueltig. Der spaete Touch darf insbesondere
+    # weder den Lese- noch den Schreib-Ablauf wieder in die Zukunft setzen.
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": lese}).status_code == 401
+    assert client.get("/api/v1/dashboard/summary",
+                      headers={"X-Feed-Token": schreib}).status_code == 401
+    assert client.put("/api/v1/calendar/hidden", json={"keys": []},
+                      headers={"X-Feed-Token": schreib}).status_code == 401
+    feld = "expires_at" if kind == "read" else "write_expires_at"
+    ablauf = _spalte(_hash(lese), feld)
+    if isinstance(ablauf, str):
+        ablauf = dt.datetime.fromisoformat(ablauf)
+    assert feeds._expired(ablauf), "Der Widerruf wurde durch _touch aufgehoben"
+
+
+def test_revoke_feed_tokens_widerruft_alle_zeilen():
+    """Zwei synthetische Zeilen desselben Users: beide Lese-/Schreib-Felder
+    werden widerrufen, nicht nur die erste Trefferzeile."""
+    zukunft = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=1)
+    tokens = [
+        feeds.FeedToken(
+            user_id=42, token=_hash("synthetisch-eins"),
+            write_token=_hash("synthetisch-eins-schreiben"),
+            expires_at=zukunft, write_expires_at=zukunft,
+        ),
+        feeds.FeedToken(
+            user_id=42, token=_hash("synthetisch-zwei"),
+            write_token=_hash("synthetisch-zwei-schreiben"),
+            expires_at=zukunft, write_expires_at=zukunft,
+        ),
+    ]
+
+    class Result:
+        def all(self):
+            return tokens
+
+        def first(self):  # Der alte Fehlerpfad waere damit erkennbar.
+            return tokens[0]
+
+    class FakeSession:
+        def __init__(self):
+            self.added = []
+
+        def exec(self, statement):
+            return Result()
+
+        def add(self, token):
+            self.added.append(token)
+
+    session = FakeSession()
+    feeds.revoke_feed_tokens(SimpleNamespace(id=42), session)
+
+    assert session.added == tokens
+    for token in tokens:
+        assert feeds._expired(token.expires_at)
+        assert feeds._expired(token.write_expires_at)

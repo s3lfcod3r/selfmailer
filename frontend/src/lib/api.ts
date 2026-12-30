@@ -70,6 +70,9 @@ export async function copyText(text: string): Promise<boolean> {
 
 // Binaer-Download — Auth über das Session-Cookie (ein <a href> kann keinen
 // Bearer setzen, das Cookie wird aber automatisch mitgesendet).
+// Bei einem Virenschutz-Fehler (403 Virus gefunden, 503 nicht prüfbar) wirft
+// diese Funktion einen ApiError MIT dem konkreten Servergrund im detail-Text —
+// es gibt seit 1.103.0 bewusst KEINEN ungeprüften Fallback-Download mehr.
 export async function download(path: string): Promise<void> {
   const res = await fetch(`/api/v1${path}`, { credentials: "same-origin" });
   if (!res.ok) {
@@ -90,21 +93,6 @@ export async function download(path: string): Promise<void> {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
-}
-
-// Anhang laden mit Virenscan (Einstellungen → Sicherheit): ist der Scanner gerade
-// nicht erreichbar (503), nur nach ausdrücklicher Rückfrage ungeprüft laden.
-// Ein gefundener Virus (403) lässt sich nicht übergehen.
-export async function downloadAttachment(path: string, confirmUnchecked: (reason: string) => Promise<boolean>): Promise<void> {
-  try {
-    await download(path);
-  } catch (e) {
-    if (e instanceof ApiError && e.status === 503 && await confirmUnchecked(e.message)) {
-      await download(path + (path.includes("?") ? "&" : "?") + "ungeprueft=true");
-      return;
-    }
-    throw e;
-  }
 }
 
 // ---- Typen ----

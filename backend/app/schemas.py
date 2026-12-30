@@ -260,6 +260,7 @@ class VirusFinding(BaseModel):
     filename: str = ""
     status: str = ""                # infected | error | skipped
     signature: str = ""             # z. B. "Win.Test.EICAR_HDB-1"
+    reason: str = ""                # infected | too_large | scanner_unreachable | scanner_error | not_readable
 
 
 class MessageDetail(MessageHeader):

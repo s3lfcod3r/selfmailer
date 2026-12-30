@@ -48,7 +48,6 @@ export const de: Dict = {
   "mail.virusFound": "Virus im Anhang gefunden",
   "mail.virusBlocked": "Download gesperrt.",
   "mail.virusUnchecked": "Nicht auf Viren geprüft",
-  "mail.scanUnavailable": "Der Virenscanner ist gerade nicht erreichbar. Den Anhang trotzdem ungeprüft laden?",
   "mail.unsubscribe": "Abmelden",
   "mail.unsubPrompt": "Dieser Newsletter bietet eine Ein-Klick-Abmeldung an.",
   "mail.unsubVerified": "Absender geprüft",

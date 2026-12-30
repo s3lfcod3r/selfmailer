@@ -18,8 +18,10 @@ import re
 import socket
 import struct
 from dataclasses import dataclass
+from email import message_from_bytes
 
 import httpx
+from fastapi import HTTPException
 from imap_tools import Header
 from sqlalchemy import delete
 from sqlmodel import Session, select
@@ -110,6 +112,139 @@ def scan_bytes(data: bytes) -> tuple[str, str]:
     return "error", antwort[:200] or "keine Antwort"
 
 
+def scan_message(raw: bytes | str) -> tuple[str, str]:
+    """Prueft eine komplette RFC822-Nachricht und ihre dekodierten MIME-Teile.
+
+    Ein Scan des Rohtextes allein reicht nicht: base64- oder quoted-printable-
+    kodierte Anhänge und Bodys koennten sonst ungeprueft bleiben. Deshalb wird
+    zusaetzlich jedes nicht-multipart MIME-Teil dekodiert und einzeln geprueft.
+    Auch bei Rohtext-``error``/``skipped`` werden die Teile geprueft, damit ein
+    Virusfund nicht durch den Gesamtfehler verdeckt wird. Parser- und
+    Scannerfehler sind niemals "clean".
+    """
+    try:
+        if isinstance(raw, str):
+            try:
+                # Surrogateescape stellt UTF-8-Rohbytes ohne Verlust wieder her.
+                raw = raw.encode("utf-8", "surrogateescape")
+            except UnicodeEncodeError:
+                # Auch andere Surrogate bleiben mit surrogatepass erhalten.
+                raw = raw.encode("utf-8", "surrogatepass")
+        if not isinstance(raw, bytes) or not raw:
+            return "error", "Nachricht nicht prüfbar"
+    except Exception:  # noqa: BLE001 - nicht konvertierbare Nachricht nie freigeben
+        return "error", "ClamAV-Fehler"
+
+    try:
+        raw_befund, raw_sig = scan_bytes(raw)
+    except Exception:  # noqa: BLE001 - auch ein Rohtext-Scanfehler schliesst Teile nicht aus
+        raw_befund, raw_sig = "error", "ClamAV-Fehler"
+    if raw_befund == "infected":
+        return "infected", raw_sig
+    if raw_befund not in {"clean", "error", "skipped"}:
+        raw_befund = "error"
+
+    def struktur_fehler(meldung: str) -> tuple[str, str]:
+        # Ein bereits nicht sauberer Rohtext bleibt gesperrt, auch wenn die
+        # Struktur zusaetzlich nicht vollstaendig lesbar ist.
+        if raw_befund != "clean":
+            return raw_befund, raw_sig
+        return "error", meldung
+
+    teil_befund = "clean"
+    teil_sig = ""
+    try:
+        msg = message_from_bytes(raw)
+        alle_teile = list(msg.walk())
+        for part in alle_teile:
+            if getattr(part, "defects", ()):
+                return struktur_fehler("MIME-Struktur nicht prüfbar")
+            cte = str(part.get("Content-Transfer-Encoding", "") or "").strip().lower()
+            if cte not in {"", "7bit", "8bit", "binary", "base64", "quoted-printable"}:
+                return struktur_fehler("MIME-Kodierung nicht prüfbar")
+            if part.is_multipart() and cte not in {"", "7bit", "8bit", "binary"}:
+                return struktur_fehler("MIME-Container nicht prüfbar")
+        teile = [part for part in alle_teile if not part.is_multipart()]
+        if not teile:
+            return struktur_fehler("MIME-Struktur nicht prüfbar")
+        for part in teile:
+            payload = part.get_payload(decode=True)
+            # Base64-Defects werden erst bei der Dekodierung erzeugt.
+            if getattr(part, "defects", ()):
+                return struktur_fehler("MIME-Struktur nicht prüfbar")
+            if payload is None:
+                # message/rfc822 und andere Spezialfaelle als Bytes prüfen.
+                payload = part.as_bytes()
+            if not isinstance(payload, bytes):
+                return struktur_fehler("MIME-Teil nicht prüfbar")
+            try:
+                befund, sig = scan_bytes(payload)
+            except Exception:  # noqa: BLE001 - andere Teile koennen noch infiziert sein
+                befund, sig = "error", "ClamAV-Fehler"
+            if befund == "infected":
+                return "infected", sig
+            if befund not in {"clean", "error", "skipped"}:
+                befund = "error"
+            if befund != "clean" and teil_befund == "clean":
+                teil_befund, teil_sig = befund, sig
+    except Exception:  # noqa: BLE001 - nicht lesbare Mail nie als clean freigeben
+        return struktur_fehler("Nachricht nicht prüfbar")
+    if raw_befund != "clean":
+        return raw_befund, raw_sig
+    if teil_befund != "clean":
+        return teil_befund, teil_sig
+    return "clean", ""
+
+
+# --- Maschinenlesbare Gruende fuer gesperrte Downloads --------------------------
+# Die API antwortet mit HTTP 403/503 und zusaetzlich den Feldern ``scan_reason``
+# und ``scan_status`` (neben dem verstandlichen ``detail``). Browser und App
+# zeigen damit den konkreten Grund an, statt nur "nicht moeglich".
+SCAN_REASON_CLEAN = "clean"
+SCAN_REASON_INFECTED = "infected"                    # Virus gefunden -> 403
+SCAN_REASON_TOO_LARGE = "too_large"                  # skipped: zu gross zum Scan -> 503
+SCAN_REASON_SCANNER_UNREACHABLE = "scanner_unreachable"  # ClamAV nicht da/erreichbar -> 503
+SCAN_REASON_SCANNER_ERROR = "scanner_error"          # sonstiger Scanner-/Parser-Fehler -> 503
+SCAN_REASON_NOT_READABLE = "not_readable"            # MIME/Nachricht nicht lesbar -> 503
+SCAN_REASON_EXPORT_CHANGED = "export_changed"        # Export aenderte sich im Zweitdurchlauf -> 503
+SCAN_REASON_EXPORT_ERROR = "export_error"            # Export generell nicht prüfbar -> 503
+
+
+class ScanBlocked(HTTPException):
+    """Download/Export gesperrt mit maschinenlesbarem Grund.
+
+    ``detail`` bleibt ein verstandlicher Text (faellt auf alten Clients nicht
+    ins Leere); ``scan_reason``/``scan_status`` werden vom Handler in main.py
+    zusaetzlich auf die oberste JSON-Ebene geschrieben.
+    """
+
+    def __init__(self, status_code: int, detail: str, scan_reason: str, scan_status: str):
+        super().__init__(status_code, detail)
+        self.scan_reason = scan_reason
+        self.scan_status = scan_status
+
+
+def reason_for(befund: str, sig: str) -> str:
+    """Maschinenlesbarer Grund zu (status, signatur) aus scan_bytes/scan_message.
+
+    Die Signatur-Strings kommen ausschliesslich aus dieser Datei; unbekannte
+    Status oder Signaturen fallen bewusst auf ``scanner_error`` zurueck — niemals
+    "clean" und niemals still durchgehen.
+    """
+    if befund == "clean":
+        return SCAN_REASON_CLEAN
+    if befund == "infected":
+        return SCAN_REASON_INFECTED
+    if befund == "skipped":
+        return SCAN_REASON_TOO_LARGE
+    text = (sig or "").lower()
+    if "clamav nicht erreichbar" in text or "clamav nicht eingerichtet" in text:
+        return SCAN_REASON_SCANNER_UNREACHABLE
+    if text.startswith("mime") or "nachricht nicht prüfbar" in text:
+        return SCAN_REASON_NOT_READABLE
+    return SCAN_REASON_SCANNER_ERROR
+
+
 # --- Befunde ---------------------------------------------------------------------
 
 def mail_key(detail_or_msg: dict, folder: str = "", uid: str = "") -> str:
@@ -149,7 +284,8 @@ def findings_for(account_id: int, detail: dict) -> list[dict]:
             AttachmentScan.account_id == account_id, AttachmentScan.mail_key == key,
             AttachmentScan.status != "clean",
         ).order_by(AttachmentScan.part_index)).all()
-    return [{"index": r.part_index, "filename": r.filename, "status": r.status, "signature": r.signature} for r in rows]
+    return [{"index": r.part_index, "filename": r.filename, "status": r.status,
+             "signature": r.signature, "reason": reason_for(r.status, r.signature)} for r in rows]
 
 
 # --- rspamd ----------------------------------------------------------------------

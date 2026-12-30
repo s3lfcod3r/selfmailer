@@ -48,7 +48,6 @@ export const da: Dict = {
   "mail.virusFound": "Virus fundet i vedhæftning",
   "mail.virusBlocked": "Download blokeret.",
   "mail.virusUnchecked": "Ikke kontrolleret for virus",
-  "mail.scanUnavailable": "Virusscanneren er ikke tilgængelig lige nu. Download vedhæftningen ukontrolleret alligevel?",
   "mail.unsubscribe": "Afmeld",
   "mail.unsubPrompt": "Dette nyhedsbrev tilbyder afmelding med ét klik.",
   "mail.unsubVerified": "Afsender verificeret",

@@ -48,7 +48,6 @@ export const sv: Dict = {
   "mail.virusFound": "Virus hittat i bilaga",
   "mail.virusBlocked": "Nedladdning blockerad.",
   "mail.virusUnchecked": "Inte kontrollerad för virus",
-  "mail.scanUnavailable": "Virusskannern går inte att nå just nu. Ladda ned bilagan okontrollerad ändå?",
   "mail.unsubscribe": "Avregistrera",
   "mail.unsubPrompt": "Det här nyhetsbrevet erbjuder avregistrering med ett klick.",
   "mail.unsubVerified": "Avsändare verifierad",

@@ -1795,9 +1795,29 @@ def get_raw(account: MailAccount, password: str, uid: str, folder: str = "INBOX"
     return None
 
 
-def iter_mbox(account: MailAccount, password: str, folder: str = "INBOX", limit: int = 5000):
+class MboxUnlesbar(Exception):
+    """Mindestens ein Datensatz liess sich nicht lesen (nur mit Scan-Callback).
+
+    Wird am Exportende ausgeloest, damit der Aufrufer vor Response-Start einen
+    kontrolierten, maschinenlesbaren 503 statt eines stillen Teildownloads
+    liefern kann.
+    """
+
+
+def iter_mbox(account: MailAccount, password: str, folder: str = "INBOX", limit: int = 5000, scan=None):
     """Streamt alle Mails eines Ordners im mbox-Format (mboxrd) als Bytes-Chunks —
     für den Ordner-Export (Datenhoheit). Gedeckelt gegen Endlos-Exporte.
+
+    Optional werden vor jedem Block alle rohen Nachrichten mit
+    ``scan(raw_bytes, meta)`` geprueft. ``meta`` enthaelt uid, folder, subject
+    und from — aus den bereits geladenen Rohdaten, ohne zusaetzliche
+    IMAP-Verbindung; der Callback kann damit die betroffene Mail benennen.
+    Der Callback muss bei einem nicht sauberen Befund einen Fehler ausloesen;
+    dann wird kein Block ausgegeben. Bei aktivem Scan wird der gepruefte Block
+    als ein Bytes-Chunk ausgegeben. Ein unlesbarer Datensatz wird nur
+    uebersprungen, aber am Exportende als ``MboxUnlesbar`` gemeldet, damit
+    lesbare Nachrichten nicht verloren gehen. Ohne Callback bleibt der bisherige
+    Export unveraendert.
 
     WICHTIG: pro Block eine KURZLEBIGE Verbindung. Ein Generator in einem einzigen
     `with _mailbox(...)` hielte die Verbindung (Pool-Lock bzw. Fallback-Slot) so
@@ -1812,23 +1832,61 @@ def iter_mbox(account: MailAccount, password: str, folder: str = "INBOX", limit:
         uids = uids[-limit:]  # neueste `limit` Mails
     if not uids:
         return
+    unlesbar_fehler = False
     _CHUNK = 50  # Block im Speicher (typ. wenige MB); Verbindung nur währenddessen offen
     for i in range(0, len(uids), _CHUNK):
         sel = uids[i:i + _CHUNK]
         buf: list[bytes] = []
+        roh_fuer_scan: list[tuple[bytes, dict]] = []
+        unlesbar = False
         with _mailbox(account, password, folder=folder, op="iter_mbox") as box:
             for msg in box.fetch(AND(uid=",".join(sel)), mark_seen=False, bulk=25):
                 try:
                     raw = msg.obj.as_bytes() or b""
                 except Exception:  # noqa: BLE001
+                    if scan is None:
+                        # Bisheriges Normalverhalten: nur den defekten Datensatz
+                        # ueberspringen und die uebrigen Mails exportieren.
+                        continue
+                    # Nur diesen Datensatz auslassen. Lesbare Nachrichten
+                    # bleiben erhalten; der Fehler wird am Exportende gemeldet.
+                    unlesbar = True
                     continue
+                if scan is not None:
+                    # Identifikation aus den bereits geladenen Rohdaten — keine
+                    # zusaetzliche IMAP-Verbindung. Nur Metadaten, keine Logs.
+                    roh_fuer_scan.append((raw, {
+                        "uid": str(getattr(msg, "uid", "") or ""),
+                        "folder": folder,
+                        "subject": header_text(msg.obj.get("Subject", "")),
+                        "from": header_text(msg.obj.get("From", "")),
+                    }))
                 # mboxrd: Zeilen, die mit (>*)From beginnen, um ein '>' ergänzen.
                 raw = re.sub(rb"(?m)^(>*From )", rb">\1", raw)
                 d = msg.date
                 ts = d.strftime("%a %b %d %H:%M:%S %Y") if d else "Thu Jan  1 00:00:00 1970"
                 buf.append(f"From MAILER-DAEMON@selfmailer {ts}\n".encode() + raw + b"\n")
-        # Verbindung wieder frei — der Client darf jetzt beliebig langsam lesen.
-        yield from buf
+        # Erst nach schliessen der Verbindung scannen; kein langer ClamAV-Lock.
+        if scan is not None:
+            for raw, meta in roh_fuer_scan:
+                scan(raw, meta)
+            if unlesbar:
+                # Den Export nicht wegen eines einzelnen Datensatzes abbrechen.
+                # Der Fehler wird nach allen lesbaren Bloecken als 503 gemeldet.
+                unlesbar_fehler = True
+            if buf:
+                # Erst nach vollstaendiger Blockpruefung Bytes ausliefern.
+                yield b"".join(buf)
+        else:
+            # Ohne Scan bleibt der bisherige Stream unveraendert.
+            yield from buf
+
+    if unlesbar_fehler:
+        # Kein stilles, erfolgreich beendetes Teildownload: Der Generator
+        # loest nach den lesbaren Bloecken MboxUnlesbar aus. Der Aufrufer
+        # wandelt das vor Response-Start in einen kontrolllierten 503 um;
+        # nach Response-Start waere das ein ASGI-Stream-Abbruch.
+        raise MboxUnlesbar("Export nicht vollständig prüfbar (unlesbare Nachricht)")
 
 
 def fetch_new_headers(account: MailAccount, password: str, last_uid: int, cap: int = 50) -> tuple[list[dict], int]:

@@ -8,6 +8,16 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 
 ---
 
+## 1.103.1 · Build 145
+- 🇬🇧 **“Load unchecked” removed from browser and app** – files that cannot be scanned and virus findings stay blocked. The error message now states the concrete reason: virus scanner unreachable, file too large to scan, or virus found. The folder export (mbox) names the affected mail in the error message (subject, UID, folder, sender). Old clients still sending the removed `ungeprueft` parameter are cleanly rejected while protection is active. Error responses also carry machine-readable `scan_reason`/`scan_status` fields.
+- 🇩🇪 **„Ungeprüft laden“ aus Browser und App entfernt** – nicht prüfbare Dateien und Virusfunde bleiben gesperrt. Die Fehlermeldung nennt jetzt den konkreten Grund: Virenscanner nicht erreichbar, Datei zu groß zum Prüfen oder Virus gefunden. Der Ordner-Export (mbox) nennt die betroffene Mail in der Fehlermeldung (Betreff, UID, Ordner, Absender). Alte Clients, die weiterhin den entfernten Parameter `ungeprueft` senden, werden bei aktivem Schutz sauber abgelehnt. Fehlerantworten enthalten zusätzlich die maschinenlesbaren Felder `scan_reason`/`scan_status`.
+- 🇬🇧 **Umlaut fix in mbox error messages** – subject and sender containing umlauts are now correctly decoded in the error message that identifies the affected mail during the folder export (mbox).
+- 🇩🇪 **Umlaut-Fix in mbox-Fehlermeldungen** – Betreff und Absender mit Umlauten werden jetzt korrekt dekodiert, wenn die Fehlermeldung die betroffene Mail beim Ordner-Export (mbox) identifiziert.
+
+## 1.102.0 · Server only (APK stays 1.101.0 · Build 143)
+- 🇬🇧 **Security fix: both feed tokens are revoked after a password change** – after your own password change or an admin password reset, old read and write tokens are invalid and must be rotated again.
+- 🇩🇪 **Sicherheitsfix: beide Feed-Token nach Passwortwechsel widerrufen** – nach eigenem Passwortwechsel oder Admin-Passwort-Reset sind alte Lese- und Schreib-Token ungültig und müssen neu rotiert werden.
+
 ## 1.101.0 · Build 143
 - 🇬🇧 **Instant push without Firebase (issue #64)** – your server now sends notifications straight to the phone via Google Web Push. No Firebase project, no key file, works with the ready-made APK. Account, sender and subject are end-to-end encrypted. The app picks this by itself; under *Method* you can choose Web Push, Firebase, ntfy or “App checks every minute” by hand. An existing, working Firebase setup is left alone. Until the registration is confirmed the app keeps checking by itself.
 - 🇩🇪 **Sofort-Push ohne Firebase (Issue #64)** – dein Server schickt Meldungen jetzt per Google Web-Push direkt ans Handy. Kein Firebase-Projekt, keine Schlüsseldatei, geht mit der fertigen APK. Konto, Absender und Betreff sind Ende-zu-Ende verschlüsselt. Die App wählt das selbst; unter *Verfahren* kannst du Web-Push, Firebase, ntfy oder „App prüft jede Minute“ von Hand festlegen. Eine funktionierende Firebase-Einrichtung bleibt unverändert. Bis die Anmeldung bestätigt ist, prüft die App selbst weiter.
@@ -15,30 +25,6 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 - 🇩🇪 **Behoben: Push kam eine Mail zu spät** – bei manchen Mailservern (nachgewiesen mit Dovecot) sah die Hintergrund-Prüfung die neueste Mail über eine offene Verbindung noch nicht; die Meldung fehlte oder zeigte die vorherige Mail. Das betraf alle Push-Wege.
 - 🇬🇧 **Test push tells the real reason** – e.g. “SenderId mismatch” or “Firebase is not set up on this server” instead of silence. The README now explains which method needs what.
 - 🇩🇪 **Der Test-Push nennt den echten Grund** – z. B. „SenderId mismatch“ oder „Firebase ist auf diesem Server nicht eingerichtet“ statt Stille. Die README erklärt jetzt, welches Verfahren was braucht.
-
-## 1.98.8 · Build 142
-- 🇬🇧 **APK: back to the well-tested 1.98.2 reading view** – conversations unfold like before (only the newest mail open), quotes hidden via CSS as before; the experimental quote detection from 1.98.4–1.98.7 is fully rolled back. The three small fixes from 1.98.3 (recipient fields, date validation, PDF memory limit) stay. ONE new rule for mails where the reply itself sits inside the quote area (Outlook/Thunderbird div.moz-cite-prefix) and there is no own text before it: nothing is hidden or cut – the mail is shown whole. 4 strict regression tests.
-- 🇩🇪 **APK: zurueck zur bewaehrten Lese-Ansicht aus 1.98.2** – Unterhaltungen klappen wie vorher auf (nur die neueste Mail offen), Zitate werden wie vorher per CSS ausgeblendet; die experimentelle Zitat-Erkennung aus 1.98.4–1.98.7 ist vollstaendig zurueckgebaut. Die drei kleinen Fixes aus 1.98.3 (Empfaengerfelder, Datumspruefung, PDF-Speicherlimit) bleiben. EINE neue Regel fuer Mails, bei denen die Antwort im Zitat-Bereich steht (Outlook/Thunderbird div.moz-cite-prefix) und davor kein eigener Text steht: wird nichts ausgeblendet und nichts abgeschnitten – die Mail erscheint ganz. 4 strenge Regressionstests.
-
-## 1.98.7 · Build 141
-- 🇬🇧 **APK: quote trimming is more lenient for now** – the complex regex from 1.98.6 still cuts some normal sentences (like "am Montag um 10:30 Uhr schrieb ich dir schon"). For now we only ensure the mail is never shown empty; a proper fix with a different approach (HTML parser instead of regex) is planned for the next version.
-- 🇩🇪 **APK: Zitat-Kuerzung ist vorerst nachsichtiger** – die komplexe Regex aus 1.98.6 schneidet weiterhin manche normalen Saetze falsch ab (z. B. "am Montag um 10:30 Uhr schrieb ich dir schon"). Vorerst stellen wir nur sicher, dass die Mail nie LEER angezeigt wird; ein echter Fix mit anderem Ansatz (HTML-Parser statt Regex) ist fuer die naechste Version geplant.
-
-## 1.98.6 · Build 140
-- 🇬🇧 **APK + Web: the quote header is recognised in more spellings** – two-digit years (“22.12.26”) and “hat … geschrieben” were not detected, so the old conversation stayed in the mail. When the reply itself sits inside a quote container (Outlook/Thunderbird div.moz-cite-prefix), the mail is now cut at that header instead of showing the whole thread again. Plain text like “Am Montag treffen wir uns” is still never cut (a year is required).
-- 🇩🇪 **APK + Web: die Zitat-Kopfzeile wird in mehr Schreibweisen erkannt** – zweistellige Jahreszahlen („22.12.26“) und „hat … geschrieben“ wurden nicht erkannt, dadurch blieb der alte Verlauf in der Mail stehen. Steht die Antwort selbst in einem Zitat-Container (Outlook/Thunderbird div.moz-cite-prefix), wird jetzt an dieser Kopfzeile geschnitten statt die ganze Unterhaltung erneut zu zeigen. Normaler Text wie „Am Montag treffen wir uns“ wird weiterhin nie abgeschnitten (ein Jahr ist Pflicht).
-
-## 1.98.5 · Build 139
-- 🇬🇧 **APK: quoted text is now trimmed in the code, like the browser** – mails whose own answer sits inside a quote container (e.g. div.moz-cite-prefix, Outlook/Thunderbird) were fully hidden by CSS, leaving only the old quote visible. Now everything from the first quote container to the end is cut; if no real text remains, the whole mail is shown. Also: mails loaded afterwards (e.g. from Sent) now load their body too – before, only the spinner turned there.
-- 🇩🇪 **APK: Zitate werden jetzt wie im Browser im CODE gekürzt** – Mails, deren eigene Antwort in einem Zitat-Container steht (z. B. div.moz-cite-prefix, Outlook/Thunderbird), wurden per CSS komplett ausgeblendet, es blieb nur das alte Zitat sichtbar. Jetzt wird ab dem ersten Zitat-Container bis zum Ende geschnitten; bleibt kein echter Text übrig, erscheint die ganze Mail. Außerdem: nachgeladene Mails (z. B. aus „Gesendet“) laden jetzt ebenfalls ihren Inhalt – vorher drehte sich dort nur der Ladekreis.
-
-## 1.98.4 · Build 138
-- 🇬🇧 **APK: every message in a conversation is now open** – the thread view no longer unfolds just the newest mail (which made your own reply look empty and misplaced); all bodies load automatically, as in the browser. Tapping a sender line still folds that single mail away.
-- 🇩🇪 **APK: alle Nachrichten in einer Unterhaltung sind jetzt offen** – die Unterhaltungsansicht klappte nur die neueste Mail auf, wodurch die eigene Antwort leer und an der falschen Stelle wirkte; jetzt laden alle Inhalte automatisch, wie im Browser. Ein Tippen auf die Absenderzeile klappt weiterhin nur diese eine Mail zusammen.
-
-## 1.98.3 · Build 137
-- 🇬🇧 **APK: three small hardening fixes** – recipient fields now strip display names/brackets (“Anna <anna@x.de>” → pure address); calendar dialog validates date and time input before sending (previously “25:99” reached the API); the in-app PDF viewer caps memory (~120 MB) in addition to the page limit. Full code review of the app source: no critical issues found.
-- 🇩🇪 **APK: drei kleine Härtungsfixes** – Empfängerfelder entfernen Anzeigenamen/Klammern („Anna <anna@x.de>“ → reine Adresse); der Termin-Dialog prüft Datum/Uhrzeit vor dem Senden (“25:99” kam bisher bis ans Server-API); der In-App-PDF-Viewer begrenzt zusätzlich zum Seitenlimit den Speicher (~120 MB). Komplette Code-Durchsicht der App-Quelle: keine kritischen Befunde.
 
 ## 1.100.2 · Server only (APK stays 1.98.2 · Build 136)
 - 🇬🇧 Dependencies: Dependabot PRs #63 + #56 applied – frontend minor/patch updates (dompurify 3.5.2 security release, vite 8.4.4, typescript 7.1.2, jsdom 31.3.0, @types/react 19.3.4, @vitejs/plugin-react 6.3.1) and new pinned node:24-alpine digest.
@@ -104,6 +90,30 @@ Neueste Version zuerst. Die ausführlichen Release-Notes sind je Version verlink
 - 🇬🇧 Fix: the spam button's learning step crashed in the background and did not report what it learned.
 - 🇩🇪 Fix: Das Lernen am Spam-Knopf brach im Hintergrund mit einem Fehler ab und meldete nicht, was gelernt wurde.
 - 📄 [RELEASE-1.99.0.txt](docs/RELEASE-1.99.0.txt)
+
+## 1.98.8 · Build 142
+- 🇬🇧 **APK: back to the well-tested 1.98.2 reading view** – conversations unfold like before (only the newest mail open), quotes hidden via CSS as before; the experimental quote detection from 1.98.4–1.98.7 is fully rolled back. The three small fixes from 1.98.3 (recipient fields, date validation, PDF memory limit) stay. ONE new rule for mails where the reply itself sits inside the quote area (Outlook/Thunderbird div.moz-cite-prefix) and there is no own text before it: nothing is hidden or cut – the mail is shown whole. 4 strict regression tests.
+- 🇩🇪 **APK: zurueck zur bewaehrten Lese-Ansicht aus 1.98.2** – Unterhaltungen klappen wie vorher auf (nur die neueste Mail offen), Zitate werden wie vorher per CSS ausgeblendet; die experimentelle Zitat-Erkennung aus 1.98.4–1.98.7 ist vollstaendig zurueckgebaut. Die drei kleinen Fixes aus 1.98.3 (Empfaengerfelder, Datumspruefung, PDF-Speicherlimit) bleiben. EINE neue Regel fuer Mails, bei denen die Antwort im Zitat-Bereich steht (Outlook/Thunderbird div.moz-cite-prefix) und davor kein eigener Text steht: wird nichts ausgeblendet und nichts abgeschnitten – die Mail erscheint ganz. 4 strenge Regressionstests.
+
+## 1.98.7 · Build 141
+- 🇬🇧 **APK: quote trimming is more lenient for now** – the complex regex from 1.98.6 still cuts some normal sentences (like "am Montag um 10:30 Uhr schrieb ich dir schon"). For now we only ensure the mail is never shown empty; a proper fix with a different approach (HTML parser instead of regex) is planned for the next version.
+- 🇩🇪 **APK: Zitat-Kuerzung ist vorerst nachsichtiger** – die komplexe Regex aus 1.98.6 schneidet weiterhin manche normalen Saetze falsch ab (z. B. "am Montag um 10:30 Uhr schrieb ich dir schon"). Vorerst stellen wir nur sicher, dass die Mail nie LEER angezeigt wird; ein echter Fix mit anderem Ansatz (HTML-Parser statt Regex) ist fuer die naechste Version geplant.
+
+## 1.98.6 · Build 140
+- 🇬🇧 **APK + Web: the quote header is recognised in more spellings** – two-digit years (“22.12.26”) and “hat … geschrieben” were not detected, so the old conversation stayed in the mail. When the reply itself sits inside a quote container (Outlook/Thunderbird div.moz-cite-prefix), the mail is now cut at that header instead of showing the whole thread again. Plain text like “Am Montag treffen wir uns” is still never cut (a year is required).
+- 🇩🇪 **APK + Web: die Zitat-Kopfzeile wird in mehr Schreibweisen erkannt** – zweistellige Jahreszahlen („22.12.26“) und „hat … geschrieben“ wurden nicht erkannt, dadurch blieb der alte Verlauf in der Mail stehen. Steht die Antwort selbst in einem Zitat-Container (Outlook/Thunderbird div.moz-cite-prefix), wird jetzt an dieser Kopfzeile geschnitten statt die ganze Unterhaltung erneut zu zeigen. Normaler Text wie „Am Montag treffen wir uns“ wird weiterhin nie abgeschnitten (ein Jahr ist Pflicht).
+
+## 1.98.5 · Build 139
+- 🇬🇧 **APK: quoted text is now trimmed in the code, like the browser** – mails whose own answer sits inside a quote container (e.g. div.moz-cite-prefix, Outlook/Thunderbird) were fully hidden by CSS, leaving only the old quote visible. Now everything from the first quote container to the end is cut; if no real text remains, the whole mail is shown. Also: mails loaded afterwards (e.g. from Sent) now load their body too – before, only the spinner turned there.
+- 🇩🇪 **APK: Zitate werden jetzt wie im Browser im CODE gekürzt** – Mails, deren eigene Antwort in einem Zitat-Container steht (z. B. div.moz-cite-prefix, Outlook/Thunderbird), wurden per CSS komplett ausgeblendet, es blieb nur das alte Zitat sichtbar. Jetzt wird ab dem ersten Zitat-Container bis zum Ende geschnitten; bleibt kein echter Text übrig, erscheint die ganze Mail. Außerdem: nachgeladene Mails (z. B. aus „Gesendet“) laden jetzt ebenfalls ihren Inhalt – vorher drehte sich dort nur der Ladekreis.
+
+## 1.98.4 · Build 138
+- 🇬🇧 **APK: every message in a conversation is now open** – the thread view no longer unfolds just the newest mail (which made your own reply look empty and misplaced); all bodies load automatically, as in the browser. Tapping a sender line still folds that single mail away.
+- 🇩🇪 **APK: alle Nachrichten in einer Unterhaltung sind jetzt offen** – die Unterhaltungsansicht klappte nur die neueste Mail auf, wodurch die eigene Antwort leer und an der falschen Stelle wirkte; jetzt laden alle Inhalte automatisch, wie im Browser. Ein Tippen auf die Absenderzeile klappt weiterhin nur diese eine Mail zusammen.
+
+## 1.98.3 · Build 137
+- 🇬🇧 **APK: three small hardening fixes** – recipient fields now strip display names/brackets (“Anna <anna@x.de>” → pure address); calendar dialog validates date and time input before sending (previously “25:99” reached the API); the in-app PDF viewer caps memory (~120 MB) in addition to the page limit. Full code review of the app source: no critical issues found.
+- 🇩🇪 **APK: drei kleine Härtungsfixes** – Empfängerfelder entfernen Anzeigenamen/Klammern („Anna <anna@x.de>“ → reine Adresse); der Termin-Dialog prüft Datum/Uhrzeit vor dem Senden (“25:99” kam bisher bis ans Server-API); der In-App-PDF-Viewer begrenzt zusätzlich zum Seitenlimit den Speicher (~120 MB). Komplette Code-Durchsicht der App-Quelle: keine kritischen Befunde.
 
 ## 1.98.2 · Build 136
 - 🇬🇧 **Notifications show sender and subject on mobile data too**: the server now puts the preview into the Google push, encrypted for each phone with its own key (Google only sees unreadable text). The app decrypts it locally and no longer has to reach the server first, so “New e-mail” without details should be gone. Older apps keep the previous behaviour.

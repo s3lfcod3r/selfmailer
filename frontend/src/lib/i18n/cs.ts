@@ -48,7 +48,6 @@ export const cs: Dict = {
   "mail.virusFound": "V příloze nalezen virus",
   "mail.virusBlocked": "Stažení zablokováno.",
   "mail.virusUnchecked": "Nezkontrolováno antivirem",
-  "mail.scanUnavailable": "Antivirus je teď nedostupný. Přesto stáhnout přílohu bez kontroly?",
   "mail.unsubscribe": "Odhlásit",
   "mail.unsubPrompt": "Tento newsletter nabízí odhlášení jedním kliknutím.",
   "mail.unsubVerified": "Odesílatel ověřen",
